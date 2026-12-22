@@ -19,6 +19,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -141,10 +143,13 @@ fun GlitchOverlay(tMs: Int, modifier: Modifier = Modifier) {
     Canvas(modifier.fillMaxSize()) {
         drawRect(Color(SplashFrames.Background), size = size)
         if (frame != null) {
-            // The tile is square and the pack drew it that way. On a phone the
-            // square fills the width and the flat background above and below it
-            // is the same colour the tile's own edge is, so there is no seam.
-            val side = min(size.width, size.height)
+            // The pack drew the mark inside a square frame, so the frame is scaled
+            // to whatever makes the mark inside it MARK_WIDTH_DP wide. That is the
+            // one size rule: the mark is the same physical size on a phone and on a
+            // tablet, and the same size as the mark the window shows before the
+            // animation starts, so the handover has nothing to jump.
+            val side = (SplashFrames.MARK_WIDTH_DP.dp.toPx() / SplashFrames.MARK_IN_FRAME)
+                .coerceAtMost(max(size.width, size.height))
             val left = (size.width - side) / 2f
             val top = (size.height - side) / 2f
             drawImage(

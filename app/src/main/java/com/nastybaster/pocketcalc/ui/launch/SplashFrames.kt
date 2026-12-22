@@ -70,6 +70,25 @@ class SplashFrames(private val context: Context) {
 
         const val FRAMES = 30
 
+        /**
+         * The mark's width on screen, in dp, the same on every device.
+         *
+         * A splash mark is a brand element, not a layout: Android's own splash icon
+         * is a fixed 192 dp on a phone and on a tablet alike. Sizing it as a share
+         * of the window instead made it 219 dp on his phone and 446 dp on his
+         * tablet, which is why the static mark and the animation looked different
+         * sizes.
+         */
+        const val MARK_WIDTH_DP = 260f
+
+        /**
+         * Where the mark sits inside the pack's 864 px frame: 482 px wide, measured
+         * from the frames themselves (alpha bounds of the settled frame, 482/864).
+         * The frame is drawn at MARK_WIDTH_DP / this, so the mark inside it lands at
+         * exactly MARK_WIDTH_DP.
+         */
+        const val MARK_IN_FRAME = 0.5579f
+
         /** The background the pack rendered the animation on. */
         val Background = 0xFF111114
 

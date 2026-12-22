@@ -8,6 +8,42 @@ and a home screen icon that changes with the theme.
 It works offline, it needs no permissions, and it is small on purpose. The whole
 calculator is about 900 lines of Kotlin, and it is meant to be read.
 
+## What is new in 8.6
+
+The static mark is the first frame of the animation, breaks and all.
+
+- 8.4 put the mark in the window background as a VectorDrawable, and that vector
+  had no pen-skip breaks in it: Android's vector format has no stroke-dasharray, and
+  the breaks in the artwork are carried by a dash pattern. So the static mark was a
+  different drawing from the one he approved. 8.5 took the mark out of the window
+  background rather than ship that.
+- Now the window background is frame 0 of the glitch itself, as a PNG, drawn at the
+  same 466.03 dp the animation draws its frame at. Same source, same scale, same
+  position: the static picture and the first animated frame are identical, so the
+  handover is invisible and the breaks are where they belong.
+- The size rule is one constant pair in `SplashFrames.kt`: the mark is 260 dp wide,
+  the pack draws it at 482/864 of its frame, so the frame is 466.03 dp.
+
+## What is new in 8.5
+
+One size rule for the mark, and no jump at the handover.
+
+- The mark is now **260 dp wide on every screen**. A splash mark is a brand element
+  rather than a layout, which is why Android's own splash icon is a fixed size on a
+  phone and a tablet alike. Before this the animation sized the mark as a share of
+  the window, so it was 219 dp on his phone and 446 dp on his tablet while the
+  static mark sat at 260 dp: three different sizes, and a visible jump at the start.
+- The frame is scaled from the pack's own geometry: the mark occupies 482 of the
+  864 px frame (measured from the alpha bounds of the settled frame), so the frame
+  is drawn at 260 dp / 0.5579 and the mark inside it lands at exactly 260 dp.
+- The window background now carries the colour only. A window background is
+  inflated by the window manager before any of our code runs, so it cannot measure
+  the window and cannot be given the same rule; and the platform's own splash icon
+  on Android 12+ is sized by the system. Rather than have three copies of the mark
+  at three sizes, the mark is drawn once, by the animation, at its one size. The
+  static mark is therefore gone entirely, which is what the user asked for, and the
+  surface before frame 0 is the same `#111114` the animation starts on.
+
 ## What is new in 8.4
 
 The cold start stops showing a blank screen.

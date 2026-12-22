@@ -5,9 +5,9 @@
   screen in the middle of our own launch sequence: mark, then a different icon,
   then the glitch.
 
-  So on 31 and up the system splash is set to the same mark on the same #111114.
-  The launch then reads as one thing: the mark, held while the app starts, then
-  the glitch over it.
+  So on 31 and up the system splash is the same #111114 with an empty icon: no
+  calculator icon, and no second copy of the mark at a size we cannot control. The
+  mark appears once, at frame 0 of the animation.
 -->
 <resources>
     <style name="Theme.PocketCalc" parent="android:Theme.Material.NoActionBar">
@@ -16,7 +16,7 @@
         <item name="android:navigationBarColor">@color/paper</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowSplashScreenBackground">@color/splash_ink</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_rsn007</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_system_icon</item>
     </style>
 
     <style name="Theme.PocketCalc.Trampoline" parent="android:Theme.Material.NoActionBar">
@@ -27,6 +27,6 @@
         <item name="android:navigationBarColor">@color/splash_ink</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowSplashScreenBackground">@color/splash_ink</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_rsn007</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_system_icon</item>
     </style>
 </resources>

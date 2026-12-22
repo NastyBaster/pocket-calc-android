@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android 12 and later draw their own splash for every activity launch, from an
+  icon on the window background. That icon is sized by the platform (192 dp in a
+  288 dp window) and cannot be told to match our 260 dp mark, so it is left empty:
+  the system splash shows the same #111114 surface and nothing else, and the mark
+  first appears at frame 0 of the animation, at its one size.
+-->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@android:color/transparent" />
+</shape>

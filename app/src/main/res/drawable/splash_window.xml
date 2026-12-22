@@ -3,24 +3,27 @@
   What the window shows from the instant the tap lands, before a single line of
   the app has run.
 
-  A cold start cannot draw a custom animation quickly: the process has to start,
-  the activity has to be created and Compose has to lay out its first frame
-  before anything of ours is on screen. What the platform CAN draw immediately is
-  the window background, because the window manager draws it while the app is
-  still starting. So the window background is the mark on the same #111114 the
-  glitch is rendered on, and the animation takes over from it.
+  It is frame 0 of the launch animation, drawn at exactly the size the animation
+  draws it, so the static picture and the first animated frame are the same
+  drawing: same source, same scale, same position. The handover cannot be seen.
 
-  This is the standard way to cover a cold start. Without it the trampoline's
-  transparent window and disabled preview meant nothing at all was drawn until
-  the first Compose frame, which is the gap the user saw.
+  Why a raster and not the vector: the mark's pen-skip breaks are carried by a
+  stroke dash pattern in the source artwork, and Android's VectorDrawable has no
+  stroke-dasharray, so the vectorised mark loses them - which is exactly what was
+  on screen before this. The frame from the animation carries the breaks because
+  it was rendered from the artwork that has them.
+
+  The size: the pack draws the mark at 482/864 of its square frame, and the mark
+  is 260 dp wide, so the frame is 260 / 0.5579 = 466.03 dp. The animation computes
+  the same number from the same two constants in SplashFrames.kt.
 -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item>
         <color android:color="@color/splash_ink" />
     </item>
     <item
-        android:width="260dp"
-        android:height="176dp"
+        android:width="466.03dp"
+        android:height="466.03dp"
         android:gravity="center"
-        android:drawable="@drawable/ic_rsn007" />
+        android:drawable="@drawable/splash_frame0" />
 </layer-list>
