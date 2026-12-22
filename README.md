@@ -12,6 +12,14 @@ calculator is about 900 lines of Kotlin, and it is meant to be read.
 
 Landscape has its own layout now, the one Anton drew.
 
+Any wide window on its side gets it, not only a short one. The old test asked
+for a window wider than it is tall *and* shorter than 600dp, which is a phone
+and nothing else: a 1280 by 800 tablet stayed in the portrait layout and had its
+four columns stretched across the whole screen. Width and orientation decide now,
+so a tablet held sideways gets the rails too, with the keys and the rails grown
+to the size of the screen and a margin measured from the short side rather than a
+phone's padding spread thin over 1280dp.
+
 The screen is split into three zones. Down the left edge, a rail holds the keys
 you press once in a while: AC, the sign, the percent, backspace and the theme
 key. Down the right edge, a rail holds the operators: divide, multiply,

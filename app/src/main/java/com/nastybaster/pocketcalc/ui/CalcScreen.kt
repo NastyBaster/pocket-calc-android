@@ -132,13 +132,20 @@ fun CalcScreen(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.TopCenter
         ) {
-            // A phone on its side: wide and short. This is the only case that
-            // gets the rails. A tablet in landscape is wide but not short, and
-            // keeps the layout it already had.
-            if (maxWidth > maxHeight && maxHeight < 600.dp) {
+            // A window on its side gets the rails: a phone held sideways and a
+            // tablet held sideways alike. The old test also demanded a short
+            // window (height under 600dp), which is why a 1280 by 800 tablet fell
+            // through to the portrait layout and stretched four wide columns
+            // across the screen. Width and orientation decide now, not height.
+            if (maxWidth > maxHeight && maxWidth >= WideScreen) {
+                // The margin is a share of the short side, so a phone on its side
+                // gets a thumb's width of air and a tablet gets a deliberate one,
+                // rather than the phone's padding stretched over a 1280dp screen.
+                val outer = (minOf(maxWidth, maxHeight) * 0.045f).coerceIn(14.dp, 40.dp)
                 RailsLayout(
                     state = state,
-                    metrics = Metrics.of(minOf(maxWidth.value / 400f, maxHeight.value / 800f)),
+                    metrics = Metrics.of(minOf(maxWidth.value / 800f, maxHeight.value / 400f)),
+                    outer = outer,
                     onAction = onAction,
                     onCycleTheme = onCycleTheme
                 )
@@ -174,7 +181,12 @@ fun CalcScreen(
                 modifier = Modifier
                     .widthIn(max = contentWidth)
                     .fillMaxSize()
-                    .padding(horizontal = 14.dp, vertical = 8.dp)
+                    // A tablet's portrait layout gets the same deliberate margin
+                    // as the wide one; a phone keeps the 14dp it always had.
+                    .padding(
+                        horizontal = metrics.dp(12f).coerceIn(14.dp, 32.dp),
+                        vertical = metrics.dp(8f).coerceIn(8.dp, 20.dp)
+                    )
             ) {
                 val displayModifier = if (roomForKeys) {
                     Modifier.fillMaxWidth().height(displayHeight)
@@ -596,14 +608,20 @@ internal fun Key(
 private fun RailsLayout(
     state: CalcState,
     metrics: Metrics,
+    outer: Dp,
     onAction: (CalcAction) -> Unit,
     onCycleTheme: () -> Unit
 ) {
     val palette = LocalCalcPalette.current
     val armed = Display.armedOperator(state)
 
-    Row(modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 10.dp)) {
-        Rail(metrics, width = 128.dp) {
+    Row(
+        modifier = Modifier
+            .widthIn(max = 1400.dp)
+            .fillMaxSize()
+            .padding(horizontal = outer, vertical = outer)
+    ) {
+        Rail(metrics, width = metrics.dp(128f)) {
             UtilKey("AC", "Clear", CalcAction.Clear, Modifier.fillMaxWidth().weight(1f), metrics, onAction)
             UtilKey("+/−", "Change sign", CalcAction.ToggleSign, Modifier.fillMaxWidth().weight(1f), metrics, onAction)
             UtilKey("%", "Percent", CalcAction.Percent, Modifier.fillMaxWidth().weight(1f), metrics, onAction)
@@ -624,10 +642,10 @@ private fun RailsLayout(
             ThemeKey(metrics, Modifier.fillMaxWidth().weight(1f), palette, onCycleTheme)
         }
 
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(metrics.dp(14f)))
 
         Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
-            Box(modifier = Modifier.fillMaxWidth().height(138.dp)) {
+            Box(modifier = Modifier.fillMaxWidth().height(metrics.dp(138f))) {
                 DisplayPanel(
                     state = state,
                     metrics = metrics,
@@ -635,10 +653,10 @@ private fun RailsLayout(
                 )
                 PrivacyButton(palette, Modifier.align(Alignment.TopStart))
             }
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(metrics.dp(10f)))
             Row(
                 modifier = Modifier.fillMaxWidth().weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(metrics.dp(10f))
             ) {
                 Column(
                     modifier = Modifier.weight(1f).fillMaxHeight(),
@@ -661,7 +679,7 @@ private fun RailsLayout(
                     }
                 }
                 Column(
-                    modifier = Modifier.width(146.dp).fillMaxHeight(),
+                    modifier = Modifier.width(metrics.dp(146f)).fillMaxHeight(),
                     verticalArrangement = Arrangement.spacedBy(metrics.gap)
                 ) {
                     DigitKey('.', Modifier.fillMaxWidth().weight(1f), metrics, onAction)
@@ -670,9 +688,9 @@ private fun RailsLayout(
             }
         }
 
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(metrics.dp(14f)))
 
-        Rail(metrics, width = 140.dp) {
+        Rail(metrics, width = metrics.dp(140f)) {
             OperatorKey("÷", Operator.DIVIDE, armed, Modifier.fillMaxWidth().weight(1f), metrics, onAction, "Divide")
             OperatorKey("×", Operator.MULTIPLY, armed, Modifier.fillMaxWidth().weight(1f), metrics, onAction, "Multiply")
             OperatorKey("−", Operator.SUBTRACT, armed, Modifier.fillMaxWidth().weight(1f), metrics, onAction, "Subtract")
@@ -702,7 +720,7 @@ private fun Rail(metrics: Metrics, width: Dp, content: @Composable () -> Unit) {
             .clip(shape)
             .background(palette.display)
             .border(1.dp, palette.inkFaint.copy(alpha = 0.22f), shape)
-            .padding(8.dp),
+            .padding(metrics.dp(8f)),
         verticalArrangement = Arrangement.spacedBy(metrics.gap)
     ) {
         content()
