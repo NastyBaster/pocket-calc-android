@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- A plain dark window theme. Compose draws everything else. -->
+    <style name="Theme.PocketCalc" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/paper</item>
+        <item name="android:statusBarColor">@color/paper</item>
+        <item name="android:navigationBarColor">@color/paper</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+
+    <!-- The launcher trampoline: a window with nothing in it, shown for the few
+         milliseconds between the tap on the icon and the calculator appearing.
+         Transparent, undimmed, no title, no preview frame, so there is no flash
+         of a blank screen. -->
+    <style name="Theme.PocketCalc.Trampoline" parent="@android:style/Theme.Translucent.NoTitleBar">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:windowDisablePreview">true</item>
+    </style>
+</resources>

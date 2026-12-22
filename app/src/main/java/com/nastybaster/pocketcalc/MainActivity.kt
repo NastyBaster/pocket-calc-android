@@ -1,0 +1,158 @@
+package com.nastybaster.pocketcalc
+
+import android.app.ActivityManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.drawable.ColorDrawable
+import android.os.Bundle
+import android.view.KeyEvent
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalView
+import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
+import com.nastybaster.pocketcalc.ui.CalcScreen
+import com.nastybaster.pocketcalc.ui.CalcTheme
+import com.nastybaster.pocketcalc.ui.PocketCalcTheme
+import com.nastybaster.pocketcalc.ui.ThemeStore
+
+/**
+ * The only screen in the app.
+ *
+ * The activity owns two pieces of state: the calculator and the theme. Compose
+ * redraws whenever either changes, and the hardware keyboard is handled here
+ * too, which keeps the screen composable free of key plumbing.
+ *
+ * This activity has no launcher entry. The home screen starts one of the theme
+ * aliases, the alias runs [TrampolineActivity], and that starts this. Nothing
+ * that stays on screen belongs to a component the app can switch off, which is
+ * what keeps the window alive on ColorOS when the theme changes (see
+ * [TrampolineActivity] for the whole story).
+ *
+ * ## When the icon changes
+ *
+ * Tapping the theme button changes the colours and remembers the choice, but it
+ * does not touch the launcher aliases. The write happens on the way out:
+ * [onUserLeaveHint] when the user goes elsewhere by their own action, and
+ * [onStop] only when the activity is finishing. The moment the app stops being
+ * the thing on screen is the one moment when the write cannot be seen.
+ *
+ * ## What the app switcher shows
+ *
+ * The task description is the label and icon Android draws for this app in the
+ * list of recent apps. Left alone, it is the activity's own icon, and this
+ * activity has none, so the list shows the plain Android robot. [applyTaskDescription]
+ * sets it to the icon of the current theme, so the entry matches the home screen.
+ */
+class MainActivity : ComponentActivity() {
+
+    private val state = mutableStateOf(CalcState())
+    private val theme = mutableStateOf(CalcTheme.AMBER)
+
+    private lateinit var themeStore: ThemeStore
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        // Draw behind the status bar and the navigation bar, so the calculator
+        // really is the whole screen. CalcScreen pads its own content clear of them.
+        enableEdgeToEdge()
+
+        themeStore = ThemeStore(this)
+        theme.value = themeStore.load()
+        applyTaskDescription(theme.value)
+
+        setContent {
+            val current = theme.value
+            val view = LocalView.current
+
+            // The system bar icons have to contrast with the theme: dark icons on
+            // the light Paper theme, light icons on the four dark ones. The window
+            // colour behind Compose is set too, so there is no flash of the wrong
+            // colour while the app starts.
+            LaunchedEffect(current) {
+                val controller = WindowCompat.getInsetsController(window, view)
+                controller.isAppearanceLightStatusBars = current.palette.isLight
+                controller.isAppearanceLightNavigationBars = current.palette.isLight
+                window.setBackgroundDrawable(ColorDrawable(current.palette.paper.toArgb()))
+            }
+
+            PocketCalcTheme(current) {
+                CalcScreen(
+                    state = state.value,
+                    theme = current,
+                    onAction = { action -> state.value = state.value.reduce(action) },
+                    onCycleTheme = {
+                        val next = current.next()
+                        theme.value = next
+                        themeStore.save(next)
+                        // The switcher entry follows the theme straight away; it
+                        // is a drawing of the app, not a component of the package,
+                        // so changing it cannot disturb anything.
+                        applyTaskDescription(next)
+                        // The home screen icon is not touched here. The saved
+                        // theme is the record of what it should become, and it is
+                        // written on the way out.
+                    }
+                )
+            }
+        }
+    }
+
+    /**
+     * The user is leaving by their own action: home, the app switcher, the back
+     * key. This runs before the window goes away, which is early enough for the
+     * launcher to draw the new icon as the home screen appears rather than after
+     * it.
+     */
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (!LauncherIcon.shouldApplyOnLeaveHint(isChangingConfigurations)) return
+        LauncherIcon.apply(this, theme.value)
+    }
+
+    /**
+     * The catch-all for leaving without the hint above: the activity finishing
+     * (the back key, if the hint did not fire first). Screen off, another app
+     * taking over and a rotation are not the user going anywhere, so they are
+     * left to the trampoline's safety net at the next launch.
+     */
+    override fun onStop() {
+        super.onStop()
+        if (!LauncherIcon.shouldApplyOnStop(isChangingConfigurations, isFinishing)) return
+        LauncherIcon.apply(this, theme.value)
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        val action = actionFor(event) ?: return super.onKeyDown(keyCode, event)
+        state.value = state.value.reduce(action)
+        return true
+    }
+
+    /**
+     * What the app switcher draws for this app: the name and the icon of the
+     * theme that is on screen.
+     *
+     * The icon is drawn into a bitmap because the task description wants one.
+     * [TASK_ICON_PX] is generous on purpose: the switcher scales it down, and a
+     * small bitmap would look soft on a high density screen.
+     */
+    private fun applyTaskDescription(theme: CalcTheme) {
+        val drawable = ContextCompat.getDrawable(this, LauncherIcon.iconResId(theme)) ?: return
+        val bitmap = Bitmap.createBitmap(TASK_ICON_PX, TASK_ICON_PX, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        drawable.setBounds(0, 0, TASK_ICON_PX, TASK_ICON_PX)
+        drawable.draw(canvas)
+        @Suppress("DEPRECATION")
+        setTaskDescription(ActivityManager.TaskDescription(getString(R.string.app_name), bitmap))
+    }
+
+    private companion object {
+        /** Side of the bitmap handed to the task description, in pixels. */
+        const val TASK_ICON_PX = 256
+    }
+}

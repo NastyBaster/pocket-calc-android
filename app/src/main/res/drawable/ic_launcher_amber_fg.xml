@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The calculator glyph: an accent screen bar over six keys (rounded keys, like every other theme).
+     108 x 108 is the canvas Android expects; the artwork stays inside the
+     middle 72 so no launcher shape can clip it. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <path
+        android:fillColor="#E8A75C"
+        android:pathData="M36.78,29.400000000000002 H71.22 A4.92,4.92 0 0 1 76.14,34.32 V39.239999999999995 A4.92,4.92 0 0 1 71.22,44.16 H36.78 A4.92,4.92 0 0 1 31.860000000000003,39.239999999999995 V34.32 A4.92,4.92 0 0 1 36.78,29.400000000000002 Z" />
+
+    <path
+        android:fillColor="#F4F2EE"
+        android:pathData="M34.812000000000005,51.54 H39.978 A2.952,2.952 0 0 1 42.93,54.492 V59.658 A2.952,2.952 0 0 1 39.978,62.61 H34.812000000000005 A2.952,2.952 0 0 1 31.860000000000003,59.658 V54.492 A2.952,2.952 0 0 1 34.812000000000005,51.54 Z" />
+
+    <path
+        android:fillColor="#F4F2EE"
+        android:pathData="M51.54,51.54 H56.706 A2.952,2.952 0 0 1 59.658,54.492 V59.658 A2.952,2.952 0 0 1 56.706,62.61 H51.54 A2.952,2.952 0 0 1 48.588,59.658 V54.492 A2.952,2.952 0 0 1 51.54,51.54 Z" />
+
+    <path
+        android:fillColor="#F4F2EE"
+        android:pathData="M68.02199999999999,51.54 H73.188 A2.952,2.952 0 0 1 76.14,54.492 V59.658 A2.952,2.952 0 0 1 73.188,62.61 H68.02199999999999 A2.952,2.952 0 0 1 65.07,59.658 V54.492 A2.952,2.952 0 0 1 68.02199999999999,51.54 Z" />
+
+    <path
+        android:fillColor="#F4F2EE"
+        android:pathData="M34.812000000000005,67.53 H39.978 A2.952,2.952 0 0 1 42.93,70.482 V75.648 A2.952,2.952 0 0 1 39.978,78.6 H34.812000000000005 A2.952,2.952 0 0 1 31.860000000000003,75.648 V70.482 A2.952,2.952 0 0 1 34.812000000000005,67.53 Z" />
+
+    <path
+        android:fillColor="#F4F2EE"
+        android:pathData="M51.54,67.53 H56.706 A2.952,2.952 0 0 1 59.658,70.482 V75.648 A2.952,2.952 0 0 1 56.706,78.6 H51.54 A2.952,2.952 0 0 1 48.588,75.648 V70.482 A2.952,2.952 0 0 1 51.54,67.53 Z" />
+
+    <path
+        android:fillColor="#F4F2EE"
+        android:pathData="M68.02199999999999,67.53 H73.188 A2.952,2.952 0 0 1 76.14,70.482 V75.648 A2.952,2.952 0 0 1 73.188,78.6 H68.02199999999999 A2.952,2.952 0 0 1 65.07,75.648 V70.482 A2.952,2.952 0 0 1 68.02199999999999,67.53 Z" />
+</vector>

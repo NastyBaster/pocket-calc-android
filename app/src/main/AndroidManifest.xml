@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application
+        android:allowBackup="true"
+        android:icon="@mipmap/ic_launcher_amber"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher_amber"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.PocketCalc">
+
+        <!-- The calculator screen, and nothing else. No intent filter: the home
+             screen cannot start this activity, and no alias targets it.
+
+             That is deliberate, and it is the fix for 5.0. On ColorOS (and
+             possibly other OEM builds) switching off the activity-alias an app
+             was launched through removes the window that alias opened, even with
+             DONT_KILL_APP set. When the screen itself was the alias's target,
+             the first theme change after a fresh install closed the app.
+
+             Keeping the screen on a plain activity means the component being
+             switched off is never the component on screen. -->
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:icon="@mipmap/ic_launcher_amber"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
+            android:windowSoftInputMode="stateAlwaysHidden"
+            android:theme="@style/Theme.PocketCalc" />
+
+        <!-- What the aliases below actually run: a transparent activity that
+             starts the calculator and finishes at once. It lives for the moment
+             between the tap and the screen appearing, so nothing that stays on
+             screen belongs to a launcher entry. -->
+        <activity
+            android:name=".TrampolineActivity"
+            android:exported="true"
+            android:theme="@style/Theme.PocketCalc.Trampoline" />
+
+        <!-- Amber is the default, so it is the one enabled in the manifest:
+             a fresh install shows an icon before the app has ever run.
+
+             Every alias points at .TrampolineActivity, never at .MainActivity. -->
+        <activity-alias
+            android:name=".MainActivityAmber"
+            android:targetActivity=".TrampolineActivity"
+            android:exported="true"
+            android:enabled="true"
+            android:icon="@mipmap/ic_launcher_amber"
+            android:roundIcon="@mipmap/ic_launcher_amber"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <!-- Matrix. Disabled until the app switches to it. -->
+        <activity-alias
+            android:name=".MainActivityMatrix"
+            android:targetActivity=".TrampolineActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:icon="@mipmap/ic_launcher_matrix"
+            android:roundIcon="@mipmap/ic_launcher_matrix"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <!-- Grayscale. Disabled until the app switches to it. -->
+        <activity-alias
+            android:name=".MainActivityGrayscale"
+            android:targetActivity=".TrampolineActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:icon="@mipmap/ic_launcher_grayscale"
+            android:roundIcon="@mipmap/ic_launcher_grayscale"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <!-- Ocean. Disabled until the app switches to it. -->
+        <activity-alias
+            android:name=".MainActivityOcean"
+            android:targetActivity=".TrampolineActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:icon="@mipmap/ic_launcher_ocean"
+            android:roundIcon="@mipmap/ic_launcher_ocean"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <!-- Paper. Disabled until the app switches to it. -->
+        <activity-alias
+            android:name=".MainActivityPaper"
+            android:targetActivity=".TrampolineActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:icon="@mipmap/ic_launcher_paper"
+            android:roundIcon="@mipmap/ic_launcher_paper"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+    </application>
+
+</manifest>

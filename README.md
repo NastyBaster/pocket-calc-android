@@ -1,0 +1,392 @@
+# Pocket Calculator, native Android version
+
+A small calculator written in Kotlin with Jetpack Compose. It is the same
+calculator as the web version at https://nastybaster.github.io/pocket-calc/,
+rebuilt as a real Android app: same buttons, same behaviour, five colour themes,
+and a home screen icon that changes with the theme.
+
+It works offline, it needs no permissions, and it is small on purpose. The whole
+calculator is about 900 lines of Kotlin, and it is meant to be read.
+
+## What is new in 8.0
+
+Landscape has its own layout now, the one Anton drew.
+
+The screen is split into three zones. Down the left edge, a rail holds the keys
+you press once in a while: AC, the sign, the percent, backspace and the theme
+key. Down the right edge, a rail holds the operators: divide, multiply,
+subtract, add and equals. The middle is the display across the top, then the
+digits, with the decimal point and a tall zero to their right.
+
+The point is the shape of the keys. In a landscape window the old layout
+stretched four keys across the whole width, which made them long thin bars; the
+rails take the rare keys out of the number grid, so the digits come out at about
+150 by 85 dp instead of 215 by 55. Nothing is under Android's 48 dp minimum.
+
+The theme key at the bottom of the left rail is the theme button in its new
+home: the theme's own dot, its name underneath. Tap it and the colours change
+at once, and the launcher icon follows when you leave the app, exactly as it
+does in portrait.
+
+Portrait is untouched. The rails only appear when the window is wider than it
+is tall and shorter than 600 dp, which is a phone on its side; a tablet in
+landscape keeps the layout it had.
+
+## What is new in 7.0
+
+- **The icon changes sooner.** It is now written from `onUserLeaveHint`, which
+  fires when you press home, open the app switcher or press back, rather than
+  from `onStop` after the window is gone. That is the exit animation's worth of
+  time earlier, which is usually enough for the launcher to draw the new icon as
+  the home screen appears. A launcher that redraws late can still show the old
+  icon for a moment; that part is not under the app's control.
+- **One atomic package update on Android 13 and later.** A theme switch is two
+  component changes (one alias on, one off). On API 33+ they go in a single
+  `setComponentEnabledSettings` call, so the launcher is never told about a state
+  in between. Below 13 the same writes are made one at a time, in the safe order.
+  This is what the app now does about the task occasionally vanishing from the
+  app switcher.
+- **The screen turning off is no longer treated as leaving.** Only the leave hint
+  and a finishing activity write the icon. Screen off, another app taking over
+  and a rotation wait for the next launch, where the trampoline's safety net puts
+  the icon right.
+- **The app switcher entry has the app's icon and name.** The activity carries
+  `android:icon` and `android:label`, and `setTaskDescription` keeps the icon in
+  step with the theme, so the recents card no longer shows the plain Android
+  robot.
+- The maths, the layout, the five themes and the five icons are unchanged.
+
+## What was new in 6.0
+
+- **The icon changes when you leave the app, not when you tap the theme.** The
+  theme button now only changes the colours and remembers the choice. The
+  launcher alias is switched in `onStop`, the moment the app stops being visible,
+  so the write can never happen while a window of ours is on screen. Rotations
+  are skipped: they stop the activity without leaving the app.
+- **The startup repair moved into the trampoline.** If the process dies before
+  the icon could be written, the next launch puts it right before the calculator
+  is even started, while the trampoline's transparent window is on its way out.
+- The maths, the layout, the five themes and the five icons are unchanged.
+
+## What was new in 5.0
+
+- **Changing the theme no longer closes the app.** On ColorOS (Oppo, OnePlus,
+  Realme) the first theme change after a fresh install closed the calculator
+  window. The app switched off the activity-alias it had been launched through,
+  and ColorOS removes a window whose component goes away, even with
+  `DONT_KILL_APP` set. The process survived; the window did not.
+- **The screen is no longer a launcher entry.** `MainActivity` is now a plain
+  activity with no intent filter, and each of the five aliases runs a new
+  `TrampolineActivity` instead: a transparent activity that starts the calculator
+  and finishes immediately. The activity on screen is never a component that gets
+  switched off, so switching themes cannot take it with it.
+- The maths, the layout, the five themes and the five icons are unchanged.
+
+## What was new in 4.0
+
+- **The icon switch asks for the new icon before it gives up the old one.** In
+  3.0 the app disabled the old alias first, which left a moment where the package
+  had no launcher entry at all. Now the new alias is switched on first and the old
+  one second, so the app is never without one. Same five icons, same five themes.
+- **Fewer overrides stored.** When the state the app wants is the one the manifest
+  already declares, it writes "default" instead of "enabled" or "disabled", so
+  Android is not left holding a decision from an older install.
+- **The switch is only written when it changes something.** Opening the app in the
+  theme you already had does not touch the package at all.
+- **The layout knows what a tablet is.** On anything wider than 600dp the
+  calculator uses the width it is given instead of keeping a phone's side margins,
+  the keys and letters grow with it, and the display panel stops growing at a
+  fifth of the height so the extra room goes to the keypad rather than to empty
+  space above the number. Phones look exactly as they did.
+- Nothing the eye can see changed: the maths, the screens and the five icons are
+  exactly the ones from 3.0.
+
+### Whether this keeps the icon on the home screen
+
+Honestly: it depends on the launcher, and no app can promise it.
+
+The home screen item is pinned to a *component name*, and each theme has its own
+component. Switching themes therefore always asks the launcher to remove one
+component and add another. A launcher that treats a removed component as "delete
+the item" deletes it, however careful the app is about the order. What the order
+does fix is the other failure: a moment with no launcher entry at all, which is
+what produces the "two icons, then none" behaviour some phones show.
+
+So: try it. If the icon still leaves the home screen on your phone, the honest
+options are to keep a single icon and let the themes change only inside the app,
+or to accept dragging the icon back after each switch. See "Limits, honestly".
+
+## What is new in 3.0
+
+- **The app icon follows the theme.** Pick Matrix and the icon on the home screen
+  turns phosphor green. Pick Paper and it turns cream with a burnt orange screen.
+  Five themes, five icons, all drawn from the same palettes the app uses.
+- **The hint line at the bottom is gone.** The keypad takes that space back, so
+  the keys are a little taller. The hardware keyboard still works exactly as
+  before: digits, Enter for equals, Esc to clear.
+- The maths did not change. Not one line of `CalcEngine.kt` is different.
+
+## What was new in 2.0
+
+- **It fills the screen.** No card, no border, no margin. The display takes the
+  space above the keypad and the keys stretch to fill the rest, on any screen.
+- **Five themes**, chosen with one button in the top right corner. Each tap moves
+  to the next theme and the phone remembers your choice.
+
+The five themes, in the order the button visits them:
+
+| Theme | What it is |
+| --- | --- |
+| **Amber** | The original dark look, the one from the web page. This is where you start. |
+| **Matrix** | Near-black with phosphor green, in a monospace font. |
+| **Grayscale** | No colour at all. The numbers are the only thing that stands out. |
+| **Ocean** | Deep navy with a cyan accent. |
+| **Paper** | The light one: warm paper, charcoal ink, burnt orange for the operators. |
+
+## The Play build
+
+Version 8.0 is the first build aimed at Google Play as well as at a phone.
+
+- `compileSdk` and `targetSdk` are 36 (Android 16), which is what Play requires
+  for new apps from 31 August 2026. The plugins that make that possible are
+  Android Gradle Plugin 8.13.2, Kotlin 2.2.20 and Gradle 8.13.
+- `./gradlew bundleRelease` produces the `.aab` Play wants. The `.apk` is still
+  built, for installing by hand.
+- The app carries its own privacy policy link: the small i-in-a-circle next to
+  the theme pill (portrait) or at the top left of the display (landscape). It
+  opens <https://nastybaster.github.io/pocket-calc-android/privacy/>, which is
+  the page in `docs/privacy/index.html` in this repository.
+- The app still asks for no permissions, still has no network access and still
+  collects nothing. The one permission in the built manifest,
+  `com.nastybaster.pocketcalc.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`, is a
+  marker the Android support library adds for itself; it grants nothing and is
+  never shown to the user.
+
+## Install it on a phone
+
+1. Copy `PocketCalculator-7.0.apk` to the phone (USB cable, Google Drive,
+   Telegram to yourself, anything works).
+2. Tap the file. Android asks whether to allow installs from that app; allow it.
+3. Tap Install. The app appears in the launcher as **Pocket Calculator**.
+
+Version 8.0 is signed with the same key as 7.0 and the versions before it, so it
+installs straight over the app you already have, as an update. Nothing is lost,
+including the theme you picked.
+
+This update does not move the launcher entry again, so the icon should stay where
+it is. (3.0 did move it, which is why that version asked for the icon to be
+dragged back out of the app drawer once.)
+
+If Play Protect shows a warning, that is normal for any app that did not come
+from Play. Tap "Install anyway".
+
+## Open it in Android Studio
+
+1. Android Studio, **File > Open**, pick this folder (the one with
+   `settings.gradle.kts` in it). Open the folder, not a file inside it.
+2. Wait for the first sync. Studio downloads the Android plugin and Compose.
+3. Press Run. Studio asks for a device or starts an emulator.
+
+Android Studio creates `local.properties` itself. If you build from the command
+line instead, that file must point at your Android SDK:
+
+```
+sdk.dir=/home/you/Android/Sdk
+```
+
+## Build from the command line
+
+You need JDK 21 and the Android SDK (platform 36 and build-tools 36.0.0).
+
+JDK 21 and not 17 because of the screenshot tests: Paparazzi, the plugin that
+renders the screens inside the unit-test JVM, needs 21 to run. The app itself
+still compiles to Java 17 bytecode, so nothing about it changes for the phone.
+Android Studio's own bundled JDK is 21, so opening the project in Studio needs
+no setup.
+
+```
+./gradlew assembleDebug       # app/build/outputs/apk/debug/app-debug.apk
+./gradlew assembleRelease     # app/build/outputs/apk/release/app-release.apk
+./gradlew bundleRelease       # app/build/outputs/bundle/release/app-release.aab  (this is the Play upload file)
+./gradlew test                # 50 tests: the calculator, the themes, the icon, two screen renders
+./gradlew recordPaparazziDebug --tests '*StoreShot*'   # re-draws the store screenshots
+./gradlew installRelease      # installs straight to a connected phone
+```
+
+`bundleRelease` needs `keystore.properties` and the key it names; without them
+the bundle still builds but comes out unsigned, and Play will not take an
+unsigned bundle.
+
+## The files, one line each
+
+```
+settings.gradle.kts            which modules exist, where plugins come from
+build.gradle.kts               the plugins, with their versions
+gradle.properties              memory settings and AndroidX switches
+gradlew, gradlew.bat           the Gradle wrapper: builds without installing Gradle
+keystore.properties            the signing password, kept out of the build script
+pocketcalc-release.jks         the key that signs the APK
+
+app/build.gradle.kts           app id, version, SDK levels, dependencies, signing
+app/src/main/AndroidManifest.xml   tells Android the app exists and has one screen
+
+app/src/main/java/com/nastybaster/pocketcalc/
+    CalcEngine.kt              all the arithmetic and the display formatting
+    Keyboard.kt                turns a hardware key press into a calculator action
+    LauncherIcon.kt            switches the home screen icon to match the theme
+    TrampolineActivity.kt      what the launcher entries run: starts the screen, exits
+    MainActivity.kt            creates the screen, holds the state, remembers the theme
+    ui/CalcTheme.kt            the five palettes, the theme list, the theme wrapper
+    ui/ThemeStore.kt           saves the chosen theme on the phone
+    ui/CalcScreen.kt           the layout: header, display, keypad, keys
+    ui/BackspaceIcon.kt        the delete icon, drawn as a vector
+
+app/src/test/java/.../CalcEngineTest.kt    19 tests for the arithmetic
+app/src/test/java/.../CalcThemeTest.kt     6 tests for the theme list
+app/src/test/java/.../LauncherIconTest.kt  9 tests: the five aliases exist, and the
+                                            switch turns the new one on before the old one off
+app/src/test/java/.../LauncherStructureTest.kt  4 tests: the screen is not a launcher
+                                            entry, and every alias runs the trampoline
+app/src/test/java/.../IconTimingTest.kt    9 tests: when the icon may be written, the
+                                            batched write on 13+, the switcher icons
+
+app/src/main/res/
+    values/strings.xml         text used by the app
+    values/colors.xml          the two colours Android itself needs
+    values/themes.xml          a dark window with no title bar
+    drawable/ic_launcher_*_bg.xml     one background per theme: the glow, fading down
+    drawable/ic_launcher_*_fg.xml     one glyph per theme: the screen bar and six keys
+    mipmap-anydpi-v26/ic_launcher_*.xml   adaptive icons, Android 8 and newer
+    mipmap-anydpi-v33/ic_launcher_*.xml   the same, plus Android 13's themed icons
+    mipmap-*/ic_launcher_*.png        flat icons for Android 7, which cannot use those
+```
+
+## How it works, in four ideas
+
+**One state object.** `CalcState` is a data class holding everything: the digits
+being typed, the number waiting for an operation, the pending operator, an error
+message. It is immutable. Nothing in the app ever changes it.
+
+**One function.** `reduce(action)` takes the current state and one action and
+returns a new state. Every key press is the same sentence: "here is the state,
+here is what the user pressed, give me the next state". That function is in
+`CalcEngine.kt` and it has no Android code in it, which is why the tests can run
+on a laptop without a phone.
+
+**The screen only draws.** `CalcScreen` reads the state and paints it. It does no
+arithmetic. When you press a key it reports the action upward, the activity
+reduces it, the state changes, and Compose redraws the parts that changed.
+
+**A theme is a list of colours.** `CalcPalette` in `ui/CalcTheme.kt` holds every
+colour the app uses, and there are five of them. `CalcTheme` is the list, and its
+`next()` function is the whole theme button: take the next one in the list. The
+screen reads the colours from `LocalCalcPalette`, which means no composable has
+to be handed a palette by hand. `ThemeStore` writes the name of the chosen theme
+into SharedPreferences, a small file Android keeps for the app, and reads it back
+when the app starts.
+
+That split is the whole lesson. Logic on one side, pixels on the other, and
+colours kept away from both.
+
+## How the icon follows the theme
+
+Android has no call that says "change this app's icon". What it has instead is
+`activity-alias`: an extra manifest entry that points at an activity that already
+exists and can carry its own icon and label. The app declares five of them, one
+per theme, and `MainActivity` itself has no launcher entry any more. The home
+screen lists whichever aliases are enabled, so the whole trick is to keep exactly
+one of them on.
+
+Since 5.0 the aliases point at `TrampolineActivity`, not at the screen. It is a
+transparent activity with no content: it starts `MainActivity` and finishes
+immediately, in the same task. The reason is in the 5.0 notes above: on ColorOS,
+switching off the alias an app was started through closes the window that alias
+opened. With the screen sitting behind a trampoline, the component being switched
+off is never the component on screen.
+
+`LauncherIcon.kt` does that in about a hundred lines. `apply(context, theme)`
+asks `plan(...)` what to write, and `plan` is a plain function with no Android in
+it, which is why the order can be tested: the enable of the new alias always
+comes first, and the disables of the old ones after it. Writing them the other
+way round leaves a moment in which the package has no launcher entry at all, and
+a launcher that looks during that moment has nothing to draw.
+
+Every write goes through `PackageManager.setComponentEnabledSetting` with
+`DONT_KILL_APP`, so the app is not killed in the middle of a tap. Nothing is
+written when the state is already right: opening the app in the theme you already
+had does not touch the package. And where the manifest already declares the state
+the app wants, it writes `COMPONENT_ENABLED_STATE_DEFAULT` instead of an explicit
+enabled or disabled, which keeps stored overrides to the minimum.
+
+`apply` does not run when the theme button is tapped. It runs on the way out:
+`onUserLeaveHint` for home, the app switcher and the back key, and `onStop` when
+the activity is finishing. A rotation, a screen-off or another app taking over
+does not write anything; the trampoline's safety net at the next launch catches
+those. Nothing is written while the screen is in use, which is the rule this whole
+design exists to keep.
+
+There is a safety net for the case where the write never happened (force stop, a
+crash, a reboot in the middle): `TrampolineActivity` puts the icon right on the
+way in, before the calculator is started, while its own window is transparent and
+about to disappear. On the normal path that costs nothing, because `plan()`
+returns no writes when the icon already matches.
+
+The alias name is built from the theme name (`MainActivity` + `Amber`), so the
+Kotlin and the manifest cannot drift apart in silence, and one test opens
+`AndroidManifest.xml` to check the five aliases are really there.
+
+What the launcher does when the alias changes is up to the launcher, and this is
+where the feature is fragile. The home screen item belongs to one component; a
+new theme is a different component. Launchers built on AOSP's Launcher3 remove an
+item whose component has gone away, and put the new component in the app drawer,
+not on the home screen. Others duplicate the icon instead of moving it. A few
+redraw in place and everything just works.
+
+The reordering in 4.0 removes the worst of it (the moment with no launcher entry,
+which is what produces "two icons, then none"), but it cannot make a launcher keep
+an item it has decided to delete. Nothing is lost when the icon goes: the app, its
+settings and the chosen theme are untouched, and the icon comes back by dragging
+it out of the app drawer.
+
+## Things worth trying next
+
+- Add a sixth theme. Copy one palette in `ui/CalcTheme.kt`, change the colours,
+  add it to `CalcTheme`, then draw a sixth icon and add a sixth alias. The button
+  picks it up on its own.
+- Make the theme button open a small list of themes instead of cycling, so you
+  can jump to one. The state for that is "which theme" plus "is the list open".
+- Animate the colour change with `animateColorAsState`, so the screen fades from
+  one theme into the next instead of switching.
+- Add a history line: keep the last ten results in the state and show them.
+- Add a memory key (M+, MR) and see how much of `CalcEngine.kt` has to change.
+- Rotate the phone. It survives, because the state is rebuilt from scratch; now
+  make it keep the number too (`rememberSaveable`).
+- Write a test for something that feels wrong when you use it, then fix it.
+
+## Limits, honestly
+
+- The web version uses the Inter font. This app uses the system font, because
+  bundling a font file adds weight and a licence to carry. The Matrix theme uses
+  the phone's monospace font instead, which is the point of that theme.
+- The icon switch depends on the launcher. Some keep the icon in place, some move
+  it to the app drawer and some duplicate it. 4.0 makes the switch as safe as an
+  app can make it, but no app can stop a launcher from deleting an item whose
+  component changed. If your phone is one of the ones that drops it, the
+  alternative is a single fixed icon with the themes changing only inside the app:
+  remove the four extra aliases, put the MAIN/LAUNCHER filter back on
+  `MainActivity`, and delete `LauncherIcon.apply` calls. That is a smaller app and
+  a duller feature, which is the trade.
+- The theme button only goes forward. Five taps is a full circle, which is fine
+  for five themes and would not be fine for fifteen.
+- It is English only. The few lines of text are in `strings.xml`.
+- It keeps no history and no memory keys. The web version does not either.
+- The signing key is not in this repository. `.gitignore` keeps out
+  `pocketcalc-release.jks`, any other `*.jks` and `keystore.properties`, because
+  a key and its password in a public repository are a key anyone can sign with.
+  Keep your own copy of both somewhere private; the app builds unsigned without
+  them. For Play, use a fresh upload key with Play App Signing turned on, not
+  the old sideloading key: a new signature means any phone with the old build
+  has to uninstall it before installing the Play version.
+- The old `pocketcalc-release.jks` in the 8.0 zip is a personal key for
+  installing on your own phone. Its password is written in the zip's
+  `keystore.properties`, so treat it as public and never as a store key.

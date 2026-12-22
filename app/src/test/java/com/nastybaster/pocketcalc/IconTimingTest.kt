@@ -1,0 +1,131 @@
+package com.nastybaster.pocketcalc
+
+import com.nastybaster.pocketcalc.ui.CalcTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/**
+ * When the launcher icon is allowed to change, and how the change is applied.
+ *
+ * The rule: only on the way out of the app, never while the screen is in use.
+ * That makes three things worth guarding, and none of them is arithmetic: the
+ * two decisions, the batched write on Android 13, and the fact that the screen
+ * writes the icon only from its leaving callbacks.
+ */
+class IconTimingTest {
+
+    // ---- leaving by the user's own action ------------------------------------
+
+    @Test
+    fun theLeaveHintWritesTheIcon() {
+        assertTrue(
+            "home, the app switcher and the back key all raise onUserLeaveHint, " +
+                "and that is the earliest safe moment to write",
+            LauncherIcon.shouldApplyOnLeaveHint(isChangingConfigurations = false)
+        )
+    }
+
+    @Test
+    fun aConfigurationChangeNeverWritesFromTheLeaveHint() {
+        assertFalse(LauncherIcon.shouldApplyOnLeaveHint(isChangingConfigurations = true))
+    }
+
+    // ---- stopping ------------------------------------------------------------
+
+    @Test
+    fun finishingWritesTheIcon() {
+        assertTrue(
+            "the back key finishing the activity is still the user leaving",
+            LauncherIcon.shouldApplyOnStop(isChangingConfigurations = false, isFinishing = true)
+        )
+    }
+
+    @Test
+    fun screenOffAndOtherAppsDoNotWrite() {
+        assertFalse(
+            "the screen turning off, or another app taking over, is not the user going anywhere",
+            LauncherIcon.shouldApplyOnStop(isChangingConfigurations = false, isFinishing = false)
+        )
+    }
+
+    @Test
+    fun aRotationNeverWritesFromStop() {
+        assertFalse(
+            LauncherIcon.shouldApplyOnStop(isChangingConfigurations = true, isFinishing = false)
+        )
+    }
+
+    // ---- one atomic write on Android 13 --------------------------------------
+
+    @Test
+    fun aSwitchIsBatchedOnlyWhereTheApiExists() {
+        assertTrue("Android 13 can apply both writes at once", LauncherIcon.canBatch(33, 2))
+        assertTrue(LauncherIcon.canBatch(34, 5))
+        assertFalse("Android 12 has no batched call", LauncherIcon.canBatch(32, 2))
+        assertFalse("a single write needs no batching", LauncherIcon.canBatch(33, 1))
+    }
+
+    // ---- the recents icon ----------------------------------------------------
+
+    @Test
+    fun everyThemeHasItsOwnSwitcherIcon() {
+        val ids = CalcTheme.entries.map { LauncherIcon.iconResId(it) }
+        assertTrue("every theme needs an icon", ids.none { it == 0 })
+        assertEquals("the five icons must be different resources", 5, ids.toSet().size)
+        assertEquals(android.R.mipmap.sym_def_app_icon != ids[0], true)
+    }
+
+    // ---- the shape of the code ----------------------------------------------
+
+    @Test
+    fun theScreenWritesTheIconOnlyWhenLeaving() {
+        val source = source("MainActivity.kt")
+        val leave = source.indexOf("override fun onUserLeaveHint")
+
+        assertTrue("MainActivity has no onUserLeaveHint", leave > 0)
+        assertEquals(
+            "the icon is written twice: once from the leave hint, once from onStop",
+            2,
+            Regex("LauncherIcon\\.apply").findAll(source).count()
+        )
+        assertFalse(
+            "no icon write may happen in onCreate or in the theme button",
+            source.substring(0, leave).contains("LauncherIcon.apply")
+        )
+        assertEquals(
+            "both writes must be in the two leaving callbacks",
+            2,
+            Regex("LauncherIcon\\.apply").findAll(source.substring(leave)).count()
+        )
+    }
+
+    @Test
+    fun theTrampolineFixesTheIconBeforeItStartsTheScreen() {
+        val source = source("TrampolineActivity.kt")
+
+        assertEquals(
+            "the trampoline writes the icon exactly once, as the safety net",
+            1,
+            Regex("LauncherIcon\\.apply").findAll(source).count()
+        )
+        assertTrue(
+            "the safety net must run before the calculator is started, while nothing " +
+                "of ours is on screen",
+            source.indexOf("LauncherIcon.apply") < source.indexOf("startActivity(")
+        )
+    }
+
+    /** Unit tests run in the app module, but try the repository root too. */
+    private fun source(name: String): String {
+        val candidates = listOf(
+            File("src/main/java/com/nastybaster/pocketcalc/$name"),
+            File("app/src/main/java/com/nastybaster/pocketcalc/$name")
+        )
+        val file = candidates.firstOrNull { it.isFile }
+            ?: error("could not find $name from ${File(".").absolutePath}")
+        return file.readText()
+    }
+}
