@@ -27,7 +27,6 @@ import androidx.core.view.WindowInsetsControllerCompat
 import com.nastybaster.pocketcalc.ui.CalcScreen
 import com.nastybaster.pocketcalc.ui.CalcTheme
 import com.nastybaster.pocketcalc.ui.FullScreenStore
-import com.nastybaster.pocketcalc.ui.MenuOverlay
 import com.nastybaster.pocketcalc.ui.LocalSoundMode
 import com.nastybaster.pocketcalc.ui.PocketCalcTheme
 import com.nastybaster.pocketcalc.ui.SoundStore
@@ -140,7 +139,31 @@ class MainActivity : ComponentActivity() {
                             state = state.value,
                             theme = current,
                             onAction = { action -> state.value = state.value.reduce(action) },
-                            onOpenMenu = { menuOpen.value = true }
+                            onOpenMenu = { menuOpen.value = true },
+                            soundMode = soundMode.value,
+                            menuOpen = menuOpen.value,
+                            fullScreen = fullScreen.value,
+                            onPickTheme = { picked ->
+                                theme.value = picked
+                                themeStore.save(picked)
+                                // The switcher entry follows the theme straight away;
+                                // it is a drawing of the app, not a component of the
+                                // package.
+                                applyTaskDescription(picked)
+                                // The home screen icon is not touched here. The saved
+                                // theme is the record of what it should become, and it
+                                // is written on the way out.
+                            },
+                            onPickSound = { picked ->
+                                soundMode.value = picked
+                                soundStore.save(picked)
+                            },
+                            onToggleFullScreen = {
+                                val next = !fullScreen.value
+                                fullScreen.value = next
+                                fullScreenStore.save(next)
+                            },
+                            onCloseMenu = { menuOpen.value = false }
                         )
 
                         if (!splashDone) {
@@ -150,34 +173,6 @@ class MainActivity : ComponentActivity() {
                             )
                         }
 
-                        if (menuOpen.value) {
-                            MenuOverlay(
-                                theme = current,
-                                soundMode = soundMode.value,
-                                fullScreen = fullScreen.value,
-                                onPickTheme = { picked ->
-                                    theme.value = picked
-                                    themeStore.save(picked)
-                                    // The switcher entry follows the theme straight
-                                    // away; it is a drawing of the app, not a
-                                    // component of the package.
-                                    applyTaskDescription(picked)
-                                    // The home screen icon is not touched here. The
-                                    // saved theme is the record of what it should
-                                    // become, and it is written on the way out.
-                                },
-                                onPickSound = { picked ->
-                                    soundMode.value = picked
-                                    soundStore.save(picked)
-                                },
-                                onToggleFullScreen = {
-                                    val next = !fullScreen.value
-                                    fullScreen.value = next
-                                    fullScreenStore.save(next)
-                                },
-                                onClosed = { menuOpen.value = false }
-                            )
-                        }
                     }
                 }
             }

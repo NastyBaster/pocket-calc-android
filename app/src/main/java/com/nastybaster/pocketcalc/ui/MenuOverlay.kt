@@ -96,6 +96,8 @@ fun MenuOverlay(
     onToggleFullScreen: () -> Unit,
     onClosed: () -> Unit,
     modifier: Modifier = Modifier,
+    headerTop: androidx.compose.ui.unit.Dp = 24.dp,
+    contentPadding: androidx.compose.ui.unit.Dp = 26.dp,
     initialTimeMs: Int = 0
 ) {
     val context = LocalContext.current
@@ -149,11 +151,13 @@ fun MenuOverlay(
                 modifier = Modifier
                     .fillMaxSize()
                     .then(if (tall) Modifier else Modifier.verticalScroll(rememberScrollState()))
-                    .padding(horizontal = 26.dp, vertical = 20.dp)
+                    .padding(horizontal = contentPadding)
             ) {
             GlitchRow(index = 0, tMs = tMs) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = headerTop, end = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Image(
@@ -171,7 +175,14 @@ fun MenuOverlay(
                         letterSpacing = 3.sp,
                         modifier = Modifier.weight(1f)
                     )
-                    CloseButton(alpha = alpha) { closing = true }
+                    // The same control that opened the page, in the same place: the
+                    // pen-skip bars fold into the pen-skip close as the page arrives,
+                    // and unfold as it leaves.
+                    MenuMorphButton(
+                        ink = Ink.copy(alpha = alpha),
+                        morph = (tMs / 180f).coerceIn(0f, 1f),
+                        onClick = { closing = true }
+                    )
                 }
             }
 

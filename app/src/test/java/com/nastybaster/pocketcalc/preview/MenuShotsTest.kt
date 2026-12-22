@@ -4,9 +4,10 @@ import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
 import com.android.resources.Density
 import com.android.resources.ScreenOrientation
+import com.nastybaster.pocketcalc.CalcState
 import com.nastybaster.pocketcalc.SoundMode
+import com.nastybaster.pocketcalc.ui.CalcScreen
 import com.nastybaster.pocketcalc.ui.CalcTheme
-import com.nastybaster.pocketcalc.ui.MenuOverlay
 import com.nastybaster.pocketcalc.ui.PocketCalcTheme
 import org.junit.Rule
 import org.junit.Test
@@ -40,15 +41,15 @@ class MenuShotTest {
     fun menu() {
         paparazzi.snapshot(name = "menu") {
             PocketCalcTheme(CalcTheme.AMBER) {
-                MenuOverlay(
+                CalcScreen(
+                    state = CalcState(),
                     theme = CalcTheme.AMBER,
+                    onAction = {},
+                    onOpenMenu = {},
                     soundMode = SoundMode.SOUND,
+                    menuOpen = true,
                     fullScreen = true,
-                    onPickTheme = {},
-                    onPickSound = {},
-                    onToggleFullScreen = {},
-                    onClosed = {},
-                    initialTimeMs = 500
+                    menuInitialTimeMs = 500
                 )
             }
         }

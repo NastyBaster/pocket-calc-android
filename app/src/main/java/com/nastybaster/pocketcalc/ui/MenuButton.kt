@@ -19,6 +19,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -149,4 +151,79 @@ private fun DrawScope.tearBars(ink: Color, phase: Float) {
             size = Size(width, 1.5f)
         )
     }
+}
+
+/**
+ * The one control, in its two states: the pen-skip bars, and the pen-skip close.
+ *
+ * [morph] is 0 for the bars and 1 for the close mark. In between the bars draw
+ * themselves in towards the centre and fade while the two diagonals of the close mark
+ * grow out from the centre, so the change reads as one shape becoming another rather
+ * than as two icons swapping places.
+ */
+@Composable
+internal fun MenuMorphButton(
+    ink: Color,
+    morph: Float,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val m = morph.coerceIn(0f, 1f)
+    Canvas(
+        modifier = modifier
+            .size(44.dp)
+            .clip(CircleShape)
+            .clickable { onClick() }
+            .semantics { contentDescription = "Close the menu" }
+    ) {
+        if (m < 1f) {
+            scale(1f - 0.25f * m, pivot = center) {
+                skipBars(ink.copy(alpha = 1f - m))
+            }
+        }
+        if (m > 0f) {
+            scale(0.7f + 0.3f * m, pivot = center) {
+                skipClose(ink.copy(alpha = m))
+            }
+        }
+    }
+}
+
+/** The close mark in the same language: two diagonals, each with the pen skip in it. */
+private fun DrawScope.skipClose(ink: Color) {
+    val barHeight = size.height * 0.062f
+    val inset = size.width * 0.30f
+    val skip = size.width * 0.05f
+    val radius = CornerRadius(barHeight / 2f)
+    rotate(45f, pivot = center) {
+        drawSkippedBar(ink, inset, size.height * 0.5f - barHeight / 2f, size.width - inset * 2f, barHeight, skip, radius)
+    }
+    rotate(-45f, pivot = center) {
+        drawSkippedBar(ink, inset, size.height * 0.5f - barHeight / 2f, size.width - inset * 2f, barHeight, skip, radius)
+    }
+}
+
+/** One bar with the pen skip in the middle of it. */
+private fun DrawScope.drawSkippedBar(
+    ink: Color,
+    left: Float,
+    top: Float,
+    width: Float,
+    height: Float,
+    skip: Float,
+    radius: CornerRadius
+) {
+    val mid = left + width / 2f
+    drawRoundRect(
+        color = ink,
+        topLeft = Offset(left, top),
+        size = Size(mid - skip / 2f - left, height),
+        cornerRadius = radius
+    )
+    drawRoundRect(
+        color = ink,
+        topLeft = Offset(mid + skip / 2f, top),
+        size = Size(left + width - (mid + skip / 2f), height),
+        cornerRadius = radius
+    )
 }

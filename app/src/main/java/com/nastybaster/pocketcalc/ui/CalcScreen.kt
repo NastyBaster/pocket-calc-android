@@ -53,6 +53,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -120,18 +121,46 @@ fun CalcScreen(
     theme: CalcTheme,
     onAction: (CalcAction) -> Unit,
     onOpenMenu: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    soundMode: SoundMode = SoundMode.SOUND,
+    menuOpen: Boolean = false,
+    fullScreen: Boolean = false,
+    onPickTheme: (CalcTheme) -> Unit = {},
+    onPickSound: (SoundMode) -> Unit = {},
+    onToggleFullScreen: () -> Unit = {},
+    onCloseMenu: () -> Unit = {},
+    /** For renders: pins the menu's clock so a still frame can show a settled page. */
+    menuInitialTimeMs: Int = 0
 ) {
     val palette = theme.palette
     val armed = Display.armedOperator(state)
     val density = LocalDensity.current
+    val view = LocalView.current
     val notch = WindowInsets.displayCutout.getTop(density)
     val bar = WindowInsets.statusBars.getTop(density)
+
+    // Where the camera is decides whether the page may run up into the cutout.
+    //
+    // A centred notch sits over the middle of the header row, where there is nothing
+    // but space between the title and the button, so the page can start at the very top
+    // and use that height. A corner camera would be over the title itself, and then the
+    // cutout height is padding, not space.
+    val notchIsCentred = remember(view, notch) { notchIsCentred(view) }
+    // One step up, not all the way: with the bar hidden the page keeps a visible strip
+    // of air above the title - enough to read as breathing room rather than as content
+    // crowding the top edge - and gives the rest of the notch's height to the display.
+    // A camera in a corner still gets its full height as padding, because there it
+    // would be sitting over the title.
+    val breathing = with(density) { 16.dp.roundToPx() }
+    val wanted = if (notchIsCentred) maxOf(bar, breathing) else maxOf(notch, bar)
     val topInset by animateDpAsState(
-        targetValue = with(density) { maxOf(notch, bar).toDp() },
+        targetValue = with(density) { wanted.toDp() },
         animationSpec = tween(durationMillis = 220),
         label = "topInset"
     )
+    // What the page gained by not padding for the notch. It goes to the display, which
+    // is the emptiest thing on the screen, so the keys stay exactly the size they are.
+    val recovered = with(density) { (maxOf(notch, bar) - wanted).coerceAtLeast(0).toDp() }
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -161,6 +190,25 @@ fun CalcScreen(
             ),
         contentAlignment = Alignment.TopCenter
     ) {
+        // The menu, drawn over everything, with its own header laid out at exactly the
+        // position of the header button it replaced: same top, same inset from the
+        // right. The geometry is passed in because it depends on which layout is
+        // showing underneath.
+        val menu: @Composable (Dp, Dp) -> Unit = { headerTop, headerEnd ->
+            MenuOverlay(
+                theme = theme,
+                soundMode = soundMode,
+                fullScreen = fullScreen,
+                onPickTheme = onPickTheme,
+                onPickSound = onPickSound,
+                onToggleFullScreen = onToggleFullScreen,
+                onClosed = onCloseMenu,
+                headerTop = headerTop,
+                contentPadding = headerEnd,
+                initialTimeMs = menuInitialTimeMs
+            )
+        }
+
         BoxWithConstraints(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.TopCenter
@@ -182,6 +230,7 @@ fun CalcScreen(
                     onAction = onAction,
                     onOpenMenu = onOpenMenu
                 )
+                if (menuOpen) menu(topInset + outer + 4.dp, outer)
                 return@BoxWithConstraints
             }
 
@@ -205,9 +254,9 @@ fun CalcScreen(
             // the panel keeps a smaller share of a big screen and stops growing
             // earlier, so the empty space above the number does not grow with it.
             val displayHeight = if (wide) {
-                (maxHeight * 0.19f).coerceIn(120.dp, 260.dp)
+                (maxHeight * 0.19f).coerceIn(120.dp, 260.dp) + recovered
             } else {
-                (maxHeight * DisplayShare).coerceIn(120.dp, 300.dp)
+                (maxHeight * DisplayShare).coerceIn(120.dp, 300.dp) + recovered
             }
 
             Column(
@@ -243,6 +292,12 @@ fun CalcScreen(
                     metrics = metrics,
                     onAction = onAction,
                     modifier = keypadModifier
+                )
+            }
+            if (menuOpen) {
+                menu(
+                    topInset + metrics.dp(8f).coerceIn(8.dp, 20.dp) + 4.dp,
+                    metrics.dp(12f).coerceIn(14.dp, 32.dp)
                 )
             }
         }
@@ -797,4 +852,20 @@ private fun CalcScreenTabletPreview() {
     PocketCalcTheme(CalcTheme.OCEAN) {
         CalcScreen(state = CalcState(), theme = CalcTheme.OCEAN, onAction = {}, onOpenMenu = {})
     }
+}
+
+/**
+ * Whether the camera sits in the middle of the top edge.
+ *
+ * A centred notch is over the gap between the title and the button, so the page can
+ * start at the very top and use that height for the display. A camera in a corner would
+ * be over the title, and then the cutout is padding rather than space.
+ */
+private fun notchIsCentred(view: android.view.View): Boolean {
+    val cutout = androidx.core.view.ViewCompat.getRootWindowInsets(view)?.displayCutout
+        ?: return true
+    val top = cutout.boundingRects.filter { it.top <= 0 && it.height() > 0 }
+    if (top.isEmpty()) return true
+    val width = view.width.takeIf { it > 0 } ?: return true
+    return top.all { rect -> rect.centerX() in (width * 0.2f).toInt()..(width * 0.8f).toInt() }
 }

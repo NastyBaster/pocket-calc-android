@@ -8,6 +8,24 @@ and a home screen icon that changes with the theme.
 It works offline, the only thing it asks the phone for is vibration, and it is small on purpose. The whole
 calculator is about 900 lines of Kotlin, and it is meant to be read.
 
+## What is new in 8.16
+
+One control, and the notch earns its height back.
+
+- The menu button and the close button are the same control in the same place now. The
+  menu page's header is laid out with the calculator header's own margins and top
+  offset, so the button does not move between the two states; it folds: the pen-skip
+  bars draw in towards the centre and fade while two pen-skip diagonals grow out, over
+  180 ms, and the same happens in reverse when the page leaves.
+- The page no longer pads itself down by the whole height of the front camera, and it
+  does not run up level with it either: with the status bar hidden it keeps 16 dp of air
+  above the title and gives the rest of the notch's height to the display. A camera in a
+  corner still gets its full height as padding, because there it would sit over the
+  title; the test is the cutout's own bounding rectangles, and a centred notch is the one
+  that can be reclaimed.
+- What the page gains that way goes to the display box, not to the keys. The keys are the
+  size he likes and stay that size; the display was the emptiest thing on the screen.
+
 ## What is new in 8.15
 
 A menu, and the whole screen.
