@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- The RSN 007 launcher icon, from the brand pack: the heavy cut on a #111114
+     plate. Every theme alias carries it, so the app has one icon; see the README
+     for why the theme no longer changes the icon. -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@drawable/ic_launcher_ocean_bg" />
-    <foreground android:drawable="@drawable/ic_launcher_ocean_fg" />
+    <background android:drawable="@color/icon_plate" />
+    <foreground android:drawable="@mipmap/ic_launcher_rsn_fg" />
+
 </adaptive-icon>

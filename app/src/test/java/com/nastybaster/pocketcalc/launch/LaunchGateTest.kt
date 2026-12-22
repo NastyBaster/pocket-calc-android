@@ -1,6 +1,6 @@
 package com.nastybaster.pocketcalc.launch
 
-import com.nastybaster.pocketcalc.ui.launch.GlitchRenderer
+import com.nastybaster.pocketcalc.ui.launch.SplashFrames
 import com.nastybaster.pocketcalc.ui.launch.LaunchGate
 import com.nastybaster.pocketcalc.ui.launch.fadeAlpha
 import org.junit.Assert.assertEquals
@@ -35,8 +35,16 @@ class LaunchGateTest {
 
     @Test
     fun `the animation holds its mark at the end`() {
-        assertEquals(0.0f, fadeAlpha(GlitchRenderer.DURATION_MS), 0.001f)
+        assertEquals(0.0f, fadeAlpha(SplashFrames.DURATION_MS), 0.001f)
         assertEquals(1.0f, fadeAlpha(0), 0.001f)
-        assertEquals(1.0f, fadeAlpha(GlitchRenderer.SETTLE_MS.toInt()), 0.001f)
+        assertEquals(1.0f, fadeAlpha(700), 0.001f)
+    }
+
+    @Test
+    fun `every frame of the pack is reachable and the last one holds`() {
+        assertEquals(0, SplashFrames.frameAt(0))
+        assertEquals(29, SplashFrames.frameAt(SplashFrames.DURATION_MS))
+        assertEquals(29, SplashFrames.frameAt(5000))
+        assertEquals(15, SplashFrames.frameAt(500))
     }
 }

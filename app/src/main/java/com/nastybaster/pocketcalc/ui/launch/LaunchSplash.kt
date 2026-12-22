@@ -13,8 +13,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import kotlin.math.min
+import kotlin.math.roundToInt
 
 /**
  * Whether the launch animation plays, and the promise that it plays once.
@@ -87,8 +93,8 @@ fun LaunchSplashOverlay(onFinished: () -> Unit, modifier: Modifier = Modifier) {
             val now = withFrameNanos { it }
             if (startNanos < 0L) startNanos = now
             val elapsed = ((now - startNanos) / 1_000_000L).toInt()
-            tMs = elapsed.coerceAtMost(GlitchRenderer.DURATION_MS)
-            if (elapsed >= GlitchRenderer.DURATION_MS) break
+            tMs = elapsed.coerceAtMost(SplashFrames.DURATION_MS)
+            if (elapsed >= SplashFrames.DURATION_MS) break
         }
         onFinished()
     }
@@ -114,7 +120,7 @@ fun LaunchSplashOverlay(onFinished: () -> Unit, modifier: Modifier = Modifier) {
  * than switched to. It happens inside the 500 milliseconds, not after them.
  */
 fun fadeAlpha(tMs: Int): Float {
-    val fadeStart = GlitchRenderer.DURATION_MS - FADE_MS
+    val fadeStart = SplashFrames.DURATION_MS - FADE_MS
     if (tMs <= fadeStart) return 1f
     return (1f - (tMs - fadeStart).toFloat() / FADE_MS).coerceIn(0f, 1f)
 }
@@ -129,8 +135,26 @@ private const val FADE_MS = 90f
 @Composable
 fun GlitchOverlay(tMs: Int, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val renderer = remember(context) { GlitchRenderer(context) }
+    val frames = remember(context) { SplashFrames(context) }
+    val frame = frames.frame(SplashFrames.frameAt(tMs))
+
     Canvas(modifier.fillMaxSize()) {
-        renderer.draw(this, tMs)
+        drawRect(Color(SplashFrames.Background), size = size)
+        if (frame != null) {
+            // The tile is square and the pack drew it that way. On a phone the
+            // square fills the width and the flat background above and below it
+            // is the same colour the tile's own edge is, so there is no seam.
+            val side = min(size.width, size.height)
+            val left = (size.width - side) / 2f
+            val top = (size.height - side) / 2f
+            drawImage(
+                image = frame,
+                srcOffset = IntOffset.Zero,
+                srcSize = IntSize(frame.width, frame.height),
+                dstOffset = IntOffset(left.roundToInt(), top.roundToInt()),
+                dstSize = IntSize(side.roundToInt(), side.roundToInt()),
+                filterQuality = FilterQuality.Medium
+            )
+        }
     }
 }

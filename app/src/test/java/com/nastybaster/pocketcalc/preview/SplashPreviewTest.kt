@@ -16,7 +16,7 @@ import com.nastybaster.pocketcalc.ui.CalcScreen
 import com.nastybaster.pocketcalc.ui.CalcTheme
 import com.nastybaster.pocketcalc.ui.PocketCalcTheme
 import com.nastybaster.pocketcalc.ui.launch.GlitchOverlay
-import com.nastybaster.pocketcalc.ui.launch.GlitchRenderer
+import com.nastybaster.pocketcalc.ui.launch.SplashFrames
 import com.nastybaster.pocketcalc.ui.launch.fadeAlpha
 import org.junit.Rule
 import org.junit.Test
@@ -37,8 +37,8 @@ import org.junit.Test
  * and the frames land in app/src/test/snapshots/images.
  */
 
-/** 50 milliseconds apart, so the twelve pictures make a half-second animation. */
-private val FRAMES = listOf(0, 50, 100, 150, 200, 250, 300, 350, 400, 450, 500)
+/** 100 milliseconds apart, so the eleven pictures make the pack's one second. */
+private val FRAMES = listOf(0, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000)
 
 private fun state(): CalcState {
     var s = CalcState()
@@ -131,7 +131,7 @@ class SplashSettledTest {
     fun settled() {
         paparazzi.snapshot(name = "mark-only") {
             PocketCalcTheme(CalcTheme.AMBER) {
-                GlitchOverlay(tMs = GlitchRenderer.SETTLE_MS.toInt())
+                GlitchOverlay(tMs = 700)
             }
         }
     }
