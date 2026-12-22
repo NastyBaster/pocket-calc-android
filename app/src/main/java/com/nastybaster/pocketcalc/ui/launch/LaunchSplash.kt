@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import com.nastybaster.pocketcalc.KeyFeedback
 import com.nastybaster.pocketcalc.SoundMode
 import com.nastybaster.pocketcalc.SplashSound
@@ -98,6 +99,7 @@ fun LaunchSplashOverlay(
 ) {
     var tMs by remember { mutableIntStateOf(0) }
     val context = LocalContext.current
+    val view = LocalView.current
 
     LaunchedEffect(Unit) {
         // Wait for the clip before starting, off the main thread, with a ceiling.
@@ -122,7 +124,7 @@ fun LaunchSplashOverlay(
         }
         // The pulse lands with frame zero, on the same tick as the sound: one event,
         // not a picture and then a buzz.
-        KeyFeedback.launch(context, mode)
+        KeyFeedback.launch(view, context, mode)
 
         var startNanos = -1L
         while (true) {

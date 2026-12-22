@@ -4,6 +4,7 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.SoundPool
+import android.view.View
 import android.util.Log
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -134,7 +135,7 @@ object SplashSound {
      * Silence stays quiet. A test that broke the rule it is testing would be worse
      * than no test.
      */
-    fun diagnose(context: Context, mode: SoundMode): String {
+    fun diagnose(context: Context, mode: SoundMode, view: View): String {
         preload(context)
         val ready = awaitLoaded(1500L)
         val audio = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
@@ -155,7 +156,7 @@ object SplashSound {
             SoundMode.SILENCE ->
                 "Clip decoded, nothing played. $settings ${KeyFeedback.describe(context)}"
             SoundMode.VIBRO ->
-                "Clip decoded. $settings ${KeyFeedback.buzzAndReport(context, 60L)}"
+                "Clip decoded. $settings ${KeyFeedback.hapticAndReport(view, context, 60L)}"
             SoundMode.SOUND -> {
                 val stream = pool?.play(soundId, 1f, 1f, 1, 0, 1f) ?: 0
                 Log.i(TAG, "diagnose -> stream=$stream volume=$volume/$max ringer=$ringer")
@@ -164,7 +165,7 @@ object SplashSound {
                 } else {
                     "Clip decoded, playing (stream $stream)."
                 }
-                "$sound $settings ${KeyFeedback.buzzAndReport(context, 60L)}"
+                "$sound $settings ${KeyFeedback.hapticAndReport(view, context, 60L)}"
             }
         }
     }

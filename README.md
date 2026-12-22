@@ -8,6 +8,26 @@ and a home screen icon that changes with the theme.
 It works offline, the only thing it asks the phone for is vibration, and it is small on purpose. The whole
 calculator is about 900 lines of Kotlin, and it is meant to be read.
 
+## What is new in 8.12
+
+The vibration takes the road the phone allows, and the sound button has its own icons.
+
+- Vibration now asks the view first. `performHapticFeedback(KEYBOARD_TAP)` goes
+  through the window manager, which is the same road the system keyboard takes for
+  vibrate-on-touch, and it is the road a phone that blocks direct motor access still
+  allows: the Oppo A91 vibrates on touch but ignored the Vibrator API entirely.
+- If that call returns false the Vibrator API is the fallback, so a device gets
+  exactly one vibration and each phone takes whichever road works for it.
+- `FLAG_IGNORE_GLOBAL_SETTING`, because Vibrate is an explicit choice: someone who
+  turned touch vibration off system-wide and then picked Vibrate here wants it.
+- The long-press diagnostic now reports which road was taken - view accepted, or
+  view refused and the motor fallback - along with what the phone says about its own
+  motor. One screenshot settles which road a phone blocks.
+- New icons for the three modes, drawn in the app's own language instead of borrowed
+  from an icon set: three rising bars for Sound, the same bars with a rule through
+  them for Silence, and a single bar with an arc either side for Vibrate. A slash
+  across the bars was tried first and read as a scribble at header size.
+
 ## What is new in 8.11
 
 The vibration reaches a phone, not only a tablet.

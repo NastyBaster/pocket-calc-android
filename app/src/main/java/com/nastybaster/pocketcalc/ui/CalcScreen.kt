@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -572,6 +573,7 @@ internal fun Key(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val context = LocalContext.current
+    val view = LocalView.current
     val soundMode = LocalSoundMode.current
 
     // The click is fired on press-down, not on release.
@@ -583,7 +585,7 @@ internal fun Key(
     LaunchedEffect(interaction, soundMode, clickSound) {
         if (!clickSound) return@LaunchedEffect
         interaction.interactions.collect { event ->
-            if (event is PressInteraction.Press) KeyFeedback.press(context, soundMode)
+            if (event is PressInteraction.Press) KeyFeedback.press(view, context, soundMode)
         }
     }
     val scale by animateFloatAsState(

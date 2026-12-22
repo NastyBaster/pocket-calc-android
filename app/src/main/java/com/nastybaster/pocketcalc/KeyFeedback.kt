@@ -2,6 +2,8 @@ package com.nastybaster.pocketcalc
 
 import android.content.Context
 import android.os.Build
+import android.view.HapticFeedbackConstants
+import android.view.View
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -43,15 +45,15 @@ object KeyFeedback {
      */
     private const val LAUNCH_MS = 30L
 
-    fun press(context: Context, mode: SoundMode) {
+    fun press(view: View, context: Context, mode: SoundMode) {
         when (effective(mode, context)) {
             // Sound is Vibrate plus audio: the finger feels the key and the ear
             // hears it. Silence is the only mode with no feedback at all.
             SoundMode.SOUND -> {
                 KeySound.play(context)
-                vibrate(context, KEY_MS)
+                haptic(view, context, KEY_MS)
             }
-            SoundMode.VIBRO -> vibrate(context, KEY_MS)
+            SoundMode.VIBRO -> haptic(view, context, KEY_MS)
             SoundMode.SILENCE -> Unit
         }
     }
@@ -62,9 +64,35 @@ object KeyFeedback {
      * One short pulse, not a pattern and not a double tap: a pattern at app open
      * reads as a notification, which is the one thing this is not.
      */
-    fun launch(context: Context, mode: SoundMode) {
+    fun launch(view: View, context: Context, mode: SoundMode) {
         if (effective(mode, context) == SoundMode.SILENCE) return
-        vibrate(context, LAUNCH_MS)
+        haptic(view, context, LAUNCH_MS)
+    }
+
+    /**
+     * The system's own haptic path first, the motor second.
+     *
+     * A view's haptic feedback goes through the window manager, the same road the
+     * system keyboard takes for vibrate-on-touch, and it is the road a phone that
+     * blocks direct motor access - ColorOS, for one - still allows. The Vibrator
+     * API is the fallback for the case where that path is refused: a device with no
+     * haptic implementation behind it, or a view that is not attached.
+     *
+     * [HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING] because Vibrate is an
+     * explicit choice by the user: someone who turned touch vibration off system-wide
+     * and then picked Vibrate in this app wants the app to vibrate, and a choice made
+     * in the app should not be quietly undone by a setting the app cannot show.
+     */
+    fun haptic(view: View, context: Context, millis: Long) {
+        val accepted = try {
+            view.performHapticFeedback(
+                HapticFeedbackConstants.KEYBOARD_TAP,
+                HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING
+            )
+        } catch (refused: RuntimeException) {
+            false
+        }
+        if (!accepted) vibrate(context, millis)
     }
 
     /** The mode as it actually applies right now. */
@@ -147,6 +175,27 @@ object KeyFeedback {
         }
         return "Vibrator ${if (vibrator.hasVibrator()) "present" else "missing"}, " +
             "amplitude ${if (amplitude) "yes" else "no"}, id $id. $device"
+    }
+
+    /**
+     * The same two roads as [haptic], reported instead of taken silently.
+     *
+     * This is the line that settles a phone like the Oppo: if the view path accepts
+     * the request, the app has done everything a system keyboard does and the rest
+     * is the phone. If it refuses and the motor fallback goes through, the phone is
+     * blocking one road and not the other.
+     */
+    fun hapticAndReport(view: View, context: Context, millis: Long): String {
+        val accepted = try {
+            view.performHapticFeedback(
+                HapticFeedbackConstants.KEYBOARD_TAP,
+                HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING
+            )
+        } catch (refused: RuntimeException) {
+            false
+        }
+        if (accepted) return "Haptic: view accepted ${millis}ms. ${describe(context)}"
+        return "Haptic: view refused, fallback. ${buzzAndReport(context, millis)}"
     }
 
     /** [describe], then use the motor once and say whether the call went through. */
