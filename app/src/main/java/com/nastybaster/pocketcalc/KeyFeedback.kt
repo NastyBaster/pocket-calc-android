@@ -33,6 +33,17 @@ import android.os.VibratorManager
 object KeyFeedback {
 
     /**
+     * The view haptic the keys and the launch use.
+     *
+     * VIRTUAL_KEY, not KEYBOARD_TAP. They are different effect ids, and a vendor maps
+     * each one to whatever it likes: on the Oppo A91 with ColorOS, KEYBOARD_TAP is
+     * accepted and produces nothing at all, while VIRTUAL_KEY actually moves the
+     * phone. Measured, not guessed: he ran the probe and reported which entries he
+     * could feel, and this was one of them.
+     */
+    private const val VIEW_CONSTANT = HapticFeedbackConstants.VIRTUAL_KEY
+
+    /**
      * A key. 24 ms is the short end of the rotary motor's spin-up, and still a
      * tap rather than a buzz on an actuator.
      */
@@ -110,7 +121,7 @@ object KeyFeedback {
             0
         }
         return try {
-            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, flags)
+            view.performHapticFeedback(VIEW_CONSTANT, flags)
         } catch (refused: RuntimeException) {
             false
         }
@@ -121,12 +132,12 @@ object KeyFeedback {
         if (mode == SoundMode.SOUND && !AppAudio.isAudible(context)) SoundMode.VIBRO else mode
 
     /**
-     * Vibrate once, directly through the Vibrator API.
+     * Vibrate once, directly through the Vibrator API: the fallback road.
      *
-     * Not HapticFeedbackConstants.KEYBOARD_TAP: that goes through the view's
-     * haptics, which the system can suppress (touch vibration off, battery saver,
-     * some keyboards), and Vibro here is an explicit choice by the user rather
-     * than a decoration the system is allowed to drop.
+     * This is what runs when the view refuses, and the primary road on Android 13
+     * and later, where the platform will not let an ordinary app ignore the user's
+     * touch-feedback setting. It is also the only road that works at all on a phone
+     * that accepts the view's haptics and quietly maps them to nothing.
      *
      * On a motor with amplitude control the pulse is a short waveform that ramps up
      * through five steps, so a rotary motor has something to build on instead of
@@ -238,10 +249,27 @@ object KeyFeedback {
             return "Haptic: $motor$fallback. ${describe(context)}"
         }
         return if (viewHaptic(view, ignoreGlobalSetting = true)) {
-            "Haptic: view accepted ${millis}ms. ${describe(context)}"
+            "VIRTUAL_KEY view accepted ${millis}ms. ${describe(context)}"
         } else {
             "Haptic: view refused, fallback. ${buzzAndReport(context, millis)}"
         }
+    }
+
+    /**
+     * Fire the production haptic once and describe it, for the long press.
+     *
+     * One press, one line: which mode is on, which mode it actually resolves to, what
+     * the view answered, and what the phone says about its motor. Enough to diagnose
+     * a silent phone in one gesture, without shipping a twelve-entry sweep in a
+     * production build.
+     */
+    fun pressReport(view: View, context: Context, mode: SoundMode): String {
+        val effective = effective(mode, context)
+        if (effective == SoundMode.SILENCE) {
+            return "Mode Silence: nothing fires by design. ${describe(context)}"
+        }
+        val change = if (effective == mode) "" else " (ringer silent, so Vibrate)"
+        return "Mode ${mode.label}$change. " + hapticAndReport(view, context, KEY_MS)
     }
 
     /** [describe], then use the motor once and say whether the call went through. */

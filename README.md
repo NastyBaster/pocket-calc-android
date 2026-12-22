@@ -8,6 +8,26 @@ and a home screen icon that changes with the theme.
 It works offline, the only thing it asks the phone for is vibration, and it is small on purpose. The whole
 calculator is about 900 lines of Kotlin, and it is meant to be read.
 
+## What is new in 8.14
+
+The vibration works on the Oppo. The constant was wrong.
+
+- 8.13 shipped a probe that fired one haptic type per long press. He ran it and
+  reported which entries he could feel: VIRTUAL_KEY, LONG_PRESS, and the raw motor at
+  60 ms. KEYBOARD_TAP, the constant 8.10 to 8.12 shipped, was accepted and produced
+  nothing on ColorOS.
+- Production now uses `HapticFeedbackConstants.VIRTUAL_KEY` for the keys and the
+  launch. Everything else stays: the view road first, the Vibrator API as the
+  fallback, the version-aware ordering, the three modes and the mode gate.
+- The twelve-entry sweep is gone from the long press. It fires the production haptic
+  once and prints one line: the mode, what the view answered, and what the phone says
+  about its motor. A silent phone can still be diagnosed in one gesture without a
+  test harness in a production build. The sweep itself is in git, commit de94186, if
+  it is ever needed again.
+- Honest state: he has not yet said whether entry 1, KEYBOARD_TAP, also vibrated. If
+  it did, something other than the constant changed tonight, and that is worth
+  knowing before this is called proven.
+
 ## What is new in 8.13
 
 A measurement instead of another guess.

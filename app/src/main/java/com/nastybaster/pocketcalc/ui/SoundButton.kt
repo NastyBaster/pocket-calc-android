@@ -21,7 +21,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.nastybaster.pocketcalc.SoundMode
-import com.nastybaster.pocketcalc.HapticProbe
+import com.nastybaster.pocketcalc.KeyFeedback
 
 /**
  * How the app sounds: one control, three states.
@@ -67,13 +67,12 @@ internal fun SoundButton(
             .pointerInput(mode) {
                 detectTapGestures(
                     onTap = { onCycle() },
-                    // One haptic type per long press, so a phone that accepts every
-                    // request and vibrates for none of them can be measured instead
-                    // of guessed at.
+                    // One press, one line: it fires the production haptic once and
+                    // says what the phone answered.
                     onLongPress = {
                         Toast.makeText(
                             context,
-                            HapticProbe.fire(view, context, mode),
+                            KeyFeedback.pressReport(view, context, mode),
                             Toast.LENGTH_LONG
                         ).show()
                     }
