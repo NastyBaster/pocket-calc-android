@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android 12 and later draw their own splash screen for every app, from the app
+  icon on the window background. Left alone it would put the calculator icon on
+  screen in the middle of our own launch sequence: mark, then a different icon,
+  then the glitch.
+
+  So on 31 and up the system splash is set to the same mark on the same #111114.
+  The launch then reads as one thing: the mark, held while the app starts, then
+  the glitch over it.
+-->
+<resources>
+    <style name="Theme.PocketCalc" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/paper</item>
+        <item name="android:statusBarColor">@color/paper</item>
+        <item name="android:navigationBarColor">@color/paper</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowSplashScreenBackground">@color/splash_ink</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_rsn007</item>
+    </style>
+
+    <style name="Theme.PocketCalc.Trampoline" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@drawable/splash_window</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:statusBarColor">@color/splash_ink</item>
+        <item name="android:navigationBarColor">@color/splash_ink</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowSplashScreenBackground">@color/splash_ink</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_rsn007</item>
+    </style>
+</resources>

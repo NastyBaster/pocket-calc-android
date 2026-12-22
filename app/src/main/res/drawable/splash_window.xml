@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  What the window shows from the instant the tap lands, before a single line of
+  the app has run.
+
+  A cold start cannot draw a custom animation quickly: the process has to start,
+  the activity has to be created and Compose has to lay out its first frame
+  before anything of ours is on screen. What the platform CAN draw immediately is
+  the window background, because the window manager draws it while the app is
+  still starting. So the window background is the mark on the same #111114 the
+  glitch is rendered on, and the animation takes over from it.
+
+  This is the standard way to cover a cold start. Without it the trampoline's
+  transparent window and disabled preview meant nothing at all was drawn until
+  the first Compose frame, which is the gap the user saw.
+-->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <color android:color="@color/splash_ink" />
+    </item>
+    <item
+        android:width="260dp"
+        android:height="176dp"
+        android:gravity="center"
+        android:drawable="@drawable/ic_rsn007" />
+</layer-list>

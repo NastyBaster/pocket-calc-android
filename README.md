@@ -8,6 +8,23 @@ and a home screen icon that changes with the theme.
 It works offline, it needs no permissions, and it is small on purpose. The whole
 calculator is about 900 lines of Kotlin, and it is meant to be read.
 
+## What is new in 8.4
+
+The cold start stops showing a blank screen.
+
+- The launcher entry opened a transparent window with the preview switched off. On
+  a cold start that means nothing is drawn from the tap until Compose has laid out
+  its first frame, which is the longest part of the launch. That was the wait
+  before the first glitch frame.
+- The window now carries the splash itself: the mark on `#111114`, drawn by the
+  window manager while the app is still starting. The animation takes over from
+  it, so the sequence is mark, glitch, calculator, with no empty screen in it.
+- On Android 12 and later the system splash screen is set to the same mark on the
+  same colour, so the platform's own splash no longer puts the calculator icon in
+  the middle of the sequence.
+- Decoding was measured, not assumed: a frame costs about 2 ms and the first one
+  about 4.5 ms in the JVM harness, so decoding was never the delay.
+
 ## What is new in 8.3
 
 The launcher icon goes back to what it was.

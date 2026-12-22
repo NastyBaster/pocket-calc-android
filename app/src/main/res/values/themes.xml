@@ -8,16 +8,25 @@
         <item name="android:windowLightStatusBar">false</item>
     </style>
 
-    <!-- The launcher trampoline: a window with nothing in it, shown for the few
-         milliseconds between the tap on the icon and the calculator appearing.
-         Transparent, undimmed, no title, no preview frame, so there is no flash
-         of a blank screen. -->
-    <style name="Theme.PocketCalc.Trampoline" parent="@android:style/Theme.Translucent.NoTitleBar">
-        <item name="android:windowBackground">@android:color/transparent</item>
-        <item name="android:windowIsTranslucent">true</item>
+    <!-- The launcher trampoline: the window that opens on the tap.
+
+         It used to be transparent with the preview switched off, which meant that
+         from the tap until Compose drew its first frame the screen showed
+         nothing: no preview window, no background, no splash. On a cold start
+         that is the longest part of the launch, and it is what the user saw as a
+         long wait before the first glitch frame.
+
+         Now the window carries the splash itself. The window manager draws this
+         background while the app is still starting, so the mark is on screen
+         within a frame or two of the tap, and the animation takes over from it.
+         Not translucent, because a translucent window is one the platform will
+         not draw a preview for. -->
+    <style name="Theme.PocketCalc.Trampoline" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@drawable/splash_window</item>
         <item name="android:windowNoTitle">true</item>
-        <item name="android:backgroundDimEnabled">false</item>
         <item name="android:windowContentOverlay">@null</item>
-        <item name="android:windowDisablePreview">true</item>
+        <item name="android:statusBarColor">@color/splash_ink</item>
+        <item name="android:navigationBarColor">@color/splash_ink</item>
+        <item name="android:windowLightStatusBar">false</item>
     </style>
 </resources>
