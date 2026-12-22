@@ -244,31 +244,35 @@ fun MenuOverlay(
                         lineHeight = 19.sp
                     )
                     Spacer(Modifier.height(10.dp))
-                    Text(
-                        text = "Open the privacy policy",
-                        color = Ink.copy(alpha = alpha),
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(10.dp))
-                            .pointerInput(privacyUrl) {
-                                detectTapGestures {
-                                    runCatching {
-                                        context.startActivity(
-                                            Intent(Intent.ACTION_VIEW, Uri.parse(privacyUrl))
-                                        )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "Open the privacy policy",
+                            color = Ink.copy(alpha = alpha),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(10.dp))
+                                .pointerInput(privacyUrl) {
+                                    detectTapGestures {
+                                        runCatching {
+                                            context.startActivity(
+                                                Intent(Intent.ACTION_VIEW, Uri.parse(privacyUrl))
+                                            )
+                                        }
                                     }
                                 }
-                            }
-                            .padding(horizontal = 14.dp, vertical = 9.dp)
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        text = "Pocket Calculator ${versionName(context)}",
-                        color = Dim.copy(alpha = alpha),
-                        fontSize = 11.sp
-                    )
+                                .padding(horizontal = 14.dp, vertical = 9.dp)
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            text = "v${versionName(context)}",
+                            color = Dim.copy(alpha = alpha),
+                            fontSize = 11.sp,
+                            modifier = Modifier.weight(1f),
+                            textAlign = TextAlign.End
+                        )
+                    }
                 }
             }
 
