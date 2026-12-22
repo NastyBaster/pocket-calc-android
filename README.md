@@ -12,14 +12,20 @@ calculator is about 900 lines of Kotlin, and it is meant to be read.
 
 The vibration takes the road the phone allows, and the sound button has its own icons.
 
-- Vibration now asks the view first. `performHapticFeedback(KEYBOARD_TAP)` goes
-  through the window manager, which is the same road the system keyboard takes for
-  vibrate-on-touch, and it is the road a phone that blocks direct motor access still
-  allows: the Oppo A91 vibrates on touch but ignored the Vibrator API entirely.
-- If that call returns false the Vibrator API is the fallback, so a device gets
-  exactly one vibration and each phone takes whichever road works for it.
-- `FLAG_IGNORE_GLOBAL_SETTING`, because Vibrate is an explicit choice: someone who
-  turned touch vibration off system-wide and then picked Vibrate here wants it.
+- Below Android 13, vibration asks the view first.
+  `performHapticFeedback(KEYBOARD_TAP)` goes through the window manager, which is the
+  same road the system keyboard takes for vibrate-on-touch, and it is the road a
+  phone that blocks direct motor access still allows: the Oppo A91 vibrates on touch
+  but ignored the Vibrator API entirely. If that call returns false the Vibrator API
+  is the fallback, so a device gets exactly one vibration and each phone takes
+  whichever road works for it.
+- `FLAG_IGNORE_GLOBAL_SETTING` is passed on those versions, and only there: it asks
+  the window manager to ignore the user's touch-vibration setting, so an explicit
+  Vibrate choice is not quietly undone. From Android 13 (API 33) the platform ignores
+  that flag for ordinary apps - only privileged apps may override the user's
+  touch-feedback setting - so an app cannot promise that. On API 33 and later the
+  Vibrator API is therefore the primary road and the view is the fallback: it is the
+  only road that can honour an explicit Vibrate choice when touch vibration is off.
 - The long-press diagnostic now reports which road was taken - view accepted, or
   view refused and the motor fallback - along with what the phone says about its own
   motor. One screenshot settles which road a phone blocks.

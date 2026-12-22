@@ -78,21 +78,42 @@ object KeyFeedback {
      * API is the fallback for the case where that path is refused: a device with no
      * haptic implementation behind it, or a view that is not attached.
      *
-     * [HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING] because Vibrate is an
-     * explicit choice by the user: someone who turned touch vibration off system-wide
-     * and then picked Vibrate in this app wants the app to vibrate, and a choice made
-     * in the app should not be quietly undone by a setting the app cannot show.
+     * ## Which road first depends on the Android version
+     *
+     * Below Android 13 the view is asked first, with
+     * [HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING]: Vibrate is an explicit
+     * choice, and that flag lets it stand even when the user has touch vibration off
+     * system-wide. From Android 13 (API 33) the platform ignores that flag for
+     * ordinary apps - only privileged apps may override the user's touch-feedback
+     * setting - so there the motor is the primary road and the view is the fallback.
      */
     fun haptic(view: View, context: Context, millis: Long) {
-        val accepted = try {
-            view.performHapticFeedback(
-                HapticFeedbackConstants.KEYBOARD_TAP,
-                HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING
-            )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val motor = try {
+                attempt(context, millis)
+                true
+            } catch (refused: RuntimeException) {
+                false
+            }
+            if (!motor) viewHaptic(view, ignoreGlobalSetting = false)
+            return
+        }
+        if (!viewHaptic(view, ignoreGlobalSetting = true)) vibrate(context, millis)
+    }
+
+    /** The keyboard's road. Returns whether the window manager accepted the request. */
+    private fun viewHaptic(view: View, ignoreGlobalSetting: Boolean): Boolean {
+        val flags = if (ignoreGlobalSetting) {
+            @Suppress("DEPRECATION")
+            HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING
+        } else {
+            0
+        }
+        return try {
+            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, flags)
         } catch (refused: RuntimeException) {
             false
         }
-        if (!accepted) vibrate(context, millis)
     }
 
     /** The mode as it actually applies right now. */
@@ -186,16 +207,26 @@ object KeyFeedback {
      * blocking one road and not the other.
      */
     fun hapticAndReport(view: View, context: Context, millis: Long): String {
-        val accepted = try {
-            view.performHapticFeedback(
-                HapticFeedbackConstants.KEYBOARD_TAP,
-                HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING
-            )
-        } catch (refused: RuntimeException) {
-            false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val motor = try {
+                attempt(context, millis)
+                "motor accepted ${millis}ms"
+            } catch (refused: RuntimeException) {
+                "motor threw ${refused.javaClass.simpleName}"
+            }
+            val fallback = if (motor.startsWith("motor accepted")) {
+                ""
+            } else {
+                val accepted = viewHaptic(view, ignoreGlobalSetting = false)
+                if (accepted) ", view accepted" else ", view refused too"
+            }
+            return "Haptic: $motor$fallback. ${describe(context)}"
         }
-        if (accepted) return "Haptic: view accepted ${millis}ms. ${describe(context)}"
-        return "Haptic: view refused, fallback. ${buzzAndReport(context, millis)}"
+        return if (viewHaptic(view, ignoreGlobalSetting = true)) {
+            "Haptic: view accepted ${millis}ms. ${describe(context)}"
+        } else {
+            "Haptic: view refused, fallback. ${buzzAndReport(context, millis)}"
+        }
     }
 
     /** [describe], then use the motor once and say whether the call went through. */
