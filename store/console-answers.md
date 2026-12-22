@@ -65,6 +65,9 @@ never shown to the user. It does not change any answer above.
 - **Signing**: not done yet. The app needs a new upload key with Play App Signing;
   the old sideloading key must not be used. Until that key exists the `.aab`
   builds but is signed with the old key and must not be uploaded.
-- **16 KB page size**: the app has no native code at all (no `.so` files in the
-  `.aab`), so the requirement does not apply. Worth confirming in the Console's
-  pre-launch report once the first build is uploaded.
+- **16 KB page size**: the app does carry native code, but not of its own: Compose
+  ships `libandroidx.graphics.path.so` for four ABIs (arm64-v8a, armeabi-v7a,
+  x86, x86_64). The requirement therefore applies, and it is met: `zipalign -c -P
+  16 -v 4` on the release APK reports "Verification successful". Re-check on the
+  uploaded build with the Console's pre-launch report, because the alignment of a
+  library that comes from a dependency can change when the dependency updates.
