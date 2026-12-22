@@ -26,6 +26,10 @@ The launch sound actually plays.
   arrives, the animation starts without it: the splash can never hang.
 - The play call's return value is logged, along with the load status and the ringer
   decision, so a silent launch can be diagnosed from a logcat instead of guessed at.
+- A launch that stays silent can be three different things - the clip not decoding,
+  `play` returning 0, or a phone that is muted or at zero media volume - and telling
+  them apart used to need a cable and a logcat. **Hold the speaker switch** in the
+  header: it plays the clip on the spot and says which one it was, on the screen.
 
 ## What is new in 8.8
 
