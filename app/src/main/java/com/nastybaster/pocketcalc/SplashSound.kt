@@ -152,20 +152,19 @@ object SplashSound {
             return "Clip did not decode (load status $status). $settings"
         }
         return when (KeyFeedback.effective(mode, context)) {
-            SoundMode.SILENCE -> "Clip decoded, nothing played. $settings"
-            SoundMode.VIBRO -> {
-                KeyFeedback.vibrate(context)
-                "Clip decoded, vibrating. $settings"
-            }
+            SoundMode.SILENCE ->
+                "Clip decoded, nothing played. $settings ${KeyFeedback.describe(context)}"
+            SoundMode.VIBRO ->
+                "Clip decoded. $settings ${KeyFeedback.buzzAndReport(context, 60L)}"
             SoundMode.SOUND -> {
                 val stream = pool?.play(soundId, 1f, 1f, 1, 0, 1f) ?: 0
-                KeyFeedback.vibrate(context)
                 Log.i(TAG, "diagnose -> stream=$stream volume=$volume/$max ringer=$ringer")
-                if (stream == 0) {
-                    "Clip decoded but play returned 0. $settings"
+                val sound = if (stream == 0) {
+                    "Clip decoded but play returned 0."
                 } else {
-                    "Clip decoded, playing (stream $stream) and vibrating. $settings"
+                    "Clip decoded, playing (stream $stream)."
                 }
+                "$sound $settings ${KeyFeedback.buzzAndReport(context, 60L)}"
             }
         }
     }

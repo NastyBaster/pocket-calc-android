@@ -13,18 +13,35 @@ import android.os.VibratorManager
  * rather than making noise. That is the one case where the app overrides the
  * chosen mode, and it overrides it in the quiet direction, which is the only
  * direction that is never rude.
+ *
+ * ## The two kinds of motor
+ *
+ * A tablet or a modern phone has a linear actuator (LRA), which moves the moment
+ * it is told to: 14 ms is a perfectly good tap there. An older phone has a rotary
+ * motor with an off-centre weight, and a rotary motor needs roughly 20 to 30 ms to
+ * come up to speed. Below that the shaft barely turns and the phone does not move
+ * at all, so a 14 ms pulse that feels crisp on a tablet is silence on a phone.
+ * That is what 8.10 did, and it is why the pulses here are longer.
+ *
+ * The API does not say which kind of motor a device has, so the durations are
+ * chosen to work on both: long enough for a rotary motor to produce a real tick,
+ * short enough that a linear actuator still reads it as a key rather than an
+ * alert.
  */
 object KeyFeedback {
 
-    /** Short enough to feel like a key, long enough to register. */
-    private const val VIBRATION_MS = 14L
+    /**
+     * A key. 24 ms is the short end of the rotary motor's spin-up, and still a
+     * tap rather than a buzz on an actuator.
+     */
+    private const val KEY_MS = 24L
 
     /**
-     * The pulse that goes with the glitch. A little longer than a key, because the
-     * launch is one event rather than a run of them, and a single 14 ms pulse at app
-     * open is easy to miss in the hand.
+     * The launch, on the same tick as the glitch and the sound. A little longer
+     * than a key: it is one event rather than a run of them, and it should register
+     * in the hand without becoming the notification it is not.
      */
-    private const val LAUNCH_MS = 18L
+    private const val LAUNCH_MS = 30L
 
     fun press(context: Context, mode: SoundMode) {
         when (effective(mode, context)) {
@@ -32,15 +49,15 @@ object KeyFeedback {
             // hears it. Silence is the only mode with no feedback at all.
             SoundMode.SOUND -> {
                 KeySound.play(context)
-                vibrate(context, VIBRATION_MS)
+                vibrate(context, KEY_MS)
             }
-            SoundMode.VIBRO -> vibrate(context, VIBRATION_MS)
+            SoundMode.VIBRO -> vibrate(context, KEY_MS)
             SoundMode.SILENCE -> Unit
         }
     }
 
     /**
-     * One pulse for the launch, on the same tick as the glitch and the sound.
+     * One pulse for the launch.
      *
      * One short pulse, not a pattern and not a double tap: a pattern at app open
      * reads as a notification, which is the one thing this is not.
@@ -62,20 +79,87 @@ object KeyFeedback {
      * some keyboards), and Vibro here is an explicit choice by the user rather
      * than a decoration the system is allowed to drop.
      *
-     * VibrationEffect is API 26; below that the deprecated vibrate(ms) is the same
-     * thing without an amplitude.
+     * On a motor with amplitude control the pulse is a short waveform that ramps up
+     * through five steps, so a rotary motor has something to build on instead of
+     * being told "full power" for a few milliseconds and asked to be finished. On a
+     * motor without amplitude control the plain vibrate(ms) call is used: an effect
+     * carrying amplitudes that the device cannot honour is exactly the kind of thing
+     * some OEM builds drop on the floor.
      */
-    fun vibrate(context: Context, millis: Long = VIBRATION_MS) {
+    fun vibrate(context: Context, millis: Long) {
+        try {
+            attempt(context, millis)
+        } catch (refused: RuntimeException) {
+            // A motor the system will not let us use is not worth crashing over.
+        }
+    }
+
+    /** The call itself, allowed to throw, so the diagnostic can report what happened. */
+    private fun attempt(context: Context, millis: Long) {
         val vibrator = vibrator(context) ?: return
         if (!vibrator.hasVibrator()) return
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            vibrator.vibrate(
-                VibrationEffect.createOneShot(millis, VibrationEffect.DEFAULT_AMPLITUDE)
-            )
-        } else {
-            @Suppress("DEPRECATION")
-            vibrator.vibrate(millis)
+        when {
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.O -> {
+                @Suppress("DEPRECATION")
+                vibrator.vibrate(millis)
+            }
+            vibrator.hasAmplitudeControl() -> vibrator.vibrate(ramped(millis))
+            else -> {
+                @Suppress("DEPRECATION")
+                vibrator.vibrate(millis)
+            }
         }
+    }
+
+    /**
+     * Five steps from a third of full power to full, over [millis].
+     *
+     * The amplitudes rise so the motor is never asked for its maximum from a
+     * standstill; the durations are all non-zero, so on a device that ignores
+     * amplitudes the whole thing is simply one continuous pulse.
+     */
+    private fun ramped(millis: Long): VibrationEffect {
+        val step = (millis / 5).coerceAtLeast(1L)
+        return VibrationEffect.createWaveform(
+            longArrayOf(0, step, step, step, step, step),
+            intArrayOf(0, 80, 140, 200, 255, 255),
+            -1
+        )
+    }
+
+    /**
+     * What the phone says about its own motor, and what happened when we used it.
+     *
+     * Written for the long-press diagnostic, to be read off the screen by someone
+     * holding the phone. It answers the question the code cannot: whether the app
+     * can reach a motor at all. If this says there is a vibrator, it has amplitude
+     * control and the call went through, and the phone still does not move, then the
+     * app is not the problem - the system is dropping it.
+     */
+    fun describe(context: Context): String {
+        val device = "${Build.MANUFACTURER} ${Build.MODEL}, API ${Build.VERSION.SDK_INT}"
+        val vibrator = vibrator(context) ?: return "No vibrator service. $device"
+        val amplitude = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && vibrator.hasAmplitudeControl()
+        val id = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            runCatching { vibrator.id }.getOrDefault(-1)
+        } else {
+            -1
+        }
+        return "Vibrator ${if (vibrator.hasVibrator()) "present" else "missing"}, " +
+            "amplitude ${if (amplitude) "yes" else "no"}, id $id. $device"
+    }
+
+    /** [describe], then use the motor once and say whether the call went through. */
+    fun buzzAndReport(context: Context, millis: Long): String {
+        val facts = describe(context)
+        if (facts.startsWith("Vibrator missing") || facts.startsWith("No vibrator")) return facts
+        val result = try {
+            attempt(context, millis)
+            "Buzzed ${millis}ms."
+        } catch (refused: RuntimeException) {
+            "Call threw ${refused.javaClass.simpleName}."
+        }
+        return "$facts $result"
     }
 
     private fun vibrator(context: Context): Vibrator? =

@@ -8,6 +8,25 @@ and a home screen icon that changes with the theme.
 It works offline, the only thing it asks the phone for is vibration, and it is small on purpose. The whole
 calculator is about 900 lines of Kotlin, and it is meant to be read.
 
+## What is new in 8.11
+
+The vibration reaches a phone, not only a tablet.
+
+- 8.10 pulsed for 14 ms. On a linear actuator that is a crisp tap; on a rotary
+  motor, which needs about 20 to 30 ms to come up to speed, it is over before the
+  weight has moved. That is why the tablet buzzed and the phone did not. Keys now
+  pulse for 24 ms and the launch for 30 ms.
+- The pulse is built for the motor the device actually has. With amplitude control
+  it is a five-step waveform that ramps up, so the motor is never asked for full
+  power from a standstill; without amplitude control it is a plain `vibrate(ms)`
+  call, because an effect carrying amplitudes a device cannot honour is the kind of
+  thing some OEM builds drop on the floor.
+- The long-press diagnostic now reports what the phone says about its own motor:
+  present or missing, amplitude control, motor id, manufacturer and model, API
+  level, and whether the call went through. It buzzes for 60 ms, long enough to be
+  unmistakable. If it says the motor is there and the call went through and the
+  phone still does not move, the app is not the problem.
+
 ## What is new in 8.10
 
 The keys click, and sound has three modes.
