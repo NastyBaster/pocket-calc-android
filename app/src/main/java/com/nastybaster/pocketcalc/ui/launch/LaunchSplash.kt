@@ -11,6 +11,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
@@ -96,10 +98,23 @@ fun LaunchSplashOverlay(
     val context = LocalContext.current
 
     LaunchedEffect(Unit) {
-        // The sound starts here, which is the same moment frame 0 is drawn: the
-        // window background is replaced by the first animated frame and the clip
-        // begins on the same beat.
-        SplashSound.play(context, soundEnabled)
+        // Wait for the clip before starting, off the main thread, with a ceiling.
+        //
+        // SoundPool plays nothing at all if the clip has not finished loading, and
+        // 8.8 called play a few milliseconds after asking for the load. The window
+        // behind this overlay is already showing the clean mark, so a wait of a few
+        // hundred milliseconds costs nothing visible; and if the clip never arrives
+        // the animation starts anyway, without it, so the splash can never hang.
+        if (soundEnabled) {
+            // Normally the trampoline already asked for the decode and this is a
+            // no-op. It is here so a start that did not go through the launcher
+            // icon - a deep link, a test - still gets a sound instead of a play
+            // call against a pool that has nothing in it.
+            SplashSound.preload(context)
+            val ready = withContext(Dispatchers.IO) { SplashSound.awaitLoaded(LOAD_TIMEOUT_MS) }
+            if (ready) SplashSound.play(context, true)
+        }
+
         var startNanos = -1L
         while (true) {
             val now = withFrameNanos { it }
@@ -138,6 +153,9 @@ fun fadeAlpha(tMs: Int): Float {
 }
 
 private const val FADE_MS = 90f
+
+/** How long the launch will wait for the sound before starting without it. */
+private const val LOAD_TIMEOUT_MS = 400L
 
 /**
  * One frame of the animation at [tMs], and nothing else: no clock, no state, so

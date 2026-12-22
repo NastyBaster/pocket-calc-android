@@ -4,33 +4,57 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.SoundPool
+import android.util.Log
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * The short sound that goes with the launch animation.
  *
- * Three decisions worth knowing about, because each of them is a way this could
- * annoy someone:
+ * ## Why this is shaped the way it is
  *
- *  - It is a [SoundPool] stream, not a MediaPlayer. SoundPool decodes the clip
- *    once, at [preload], and plays it from memory, so pressing the icon does not
- *    pay for a decoder starting up. MediaPlayer would.
- *  - The attributes are media volume with a sonification content type, and no
- *    audio focus is ever requested. It plays at the volume the user expects media
- *    at, and it mixes over whatever is already playing instead of ducking it. A
- *    launch sound that pauses someone's music is a bug.
- *  - It obeys the ringer mode. On silent it does not play at all, which is the one
- *    case where a sound is not a flourish but an interruption.
+ * SoundPool loads asynchronously and [SoundPool.play] on a clip that has not
+ * finished loading does not throw: it returns 0 and plays nothing. Version 8.8
+ * called play a few milliseconds after preload and heard silence on both of the
+ * user's devices, which is exactly what that failure looks like.
  *
- * The sound is a singleton because the two things that touch it live in different
- * activities: the trampoline preloads it, the calculator plays it.
+ * Worse, the "loaded" flag was a plain Boolean written from SoundPool's callback
+ * thread and read on the main thread. Without any synchronisation the main thread
+ * is allowed to keep seeing the old value forever, so the sound could stay silent
+ * even when the load had long finished.
+ *
+ * So: a [CountDownLatch] carries the signal between the threads, the flag is
+ * volatile as well, and [awaitLoaded] lets the caller wait for the clip instead of
+ * guessing. The caller waits off the main thread with a timeout, and starts the
+ * animation whether or not the sound is ready, so a slow or broken decode can
+ * never hold the app on its splash.
+ *
+ * ## The other decisions
+ *
+ *  - SoundPool, not MediaPlayer: the clip is decoded once and played from memory,
+ *    so pressing the icon does not pay for a decoder starting up.
+ *  - Media volume with a sonification content type, and no audio focus request:
+ *    it plays at the volume the user expects media at, and mixes over music
+ *    instead of ducking it.
+ *  - On silent it does not play at all.
  */
 object SplashSound {
 
+    private const val TAG = "SplashSound"
+
+    @Volatile
     private var pool: SoundPool? = null
+
+    @Volatile
     private var soundId = 0
+
+    @Volatile
     private var loaded = false
 
+    private var latch = CountDownLatch(1)
+
     /** Decode the clip now, so the first play has nothing to wait for. */
+    @Synchronized
     fun preload(context: Context) {
         if (pool != null) return
         val attributes = AudioAttributes.Builder()
@@ -41,23 +65,56 @@ object SplashSound {
             .setMaxStreams(1)
             .setAudioAttributes(attributes)
             .build()
-        soundPool.setOnLoadCompleteListener { _, _, status -> loaded = status == 0 }
+        val newLatch = CountDownLatch(1)
+        soundPool.setOnLoadCompleteListener { _, _, status ->
+            loaded = status == 0
+            newLatch.countDown()
+            Log.i(TAG, "load complete, status=$status")
+        }
+        latch = newLatch
         soundId = soundPool.load(context.applicationContext, R.raw.splash_glitch, 1)
         pool = soundPool
+        Log.i(TAG, "preload started, soundId=$soundId")
+    }
+
+    /**
+     * Wait for the clip to be ready, off the main thread.
+     *
+     * Returns true if it loaded within [timeoutMs]. The caller uses this to start
+     * the animation and the sound on the same tick, and to start the animation
+     * alone if the sound is never going to arrive.
+     */
+    fun awaitLoaded(timeoutMs: Long): Boolean {
+        if (loaded) return true
+        val ready = try {
+            latch.await(timeoutMs, TimeUnit.MILLISECONDS)
+        } catch (interrupted: InterruptedException) {
+            Thread.currentThread().interrupt()
+            false
+        }
+        Log.i(TAG, "awaitLoaded(${timeoutMs}ms) -> ready=$ready loaded=$loaded")
+        return ready && loaded
     }
 
     /**
      * Play it, if the user wants it and the phone is not on silent.
      *
-     * Returns false when nothing was played, so "played" and "did not" can be told
-     * apart rather than guessed at.
+     * Returns the SoundPool stream id, which is 0 when nothing started. The id is
+     * logged so a silent launch can be told apart from a launch that never tried.
      */
     fun play(context: Context, enabled: Boolean): Boolean {
-        if (!enabled) return false
-        if (!isAudible(context)) return false
+        if (!enabled) {
+            Log.i(TAG, "not playing: switched off")
+            return false
+        }
+        if (!isAudible(context)) {
+            Log.i(TAG, "not playing: ringer is silent")
+            return false
+        }
         preload(context)
-        if (!loaded) return false
-        return pool?.play(soundId, 1f, 1f, 1, 0, 1f)?.let { it != 0 } ?: false
+        val stream = pool?.play(soundId, 1f, 1f, 1, 0, 1f) ?: 0
+        Log.i(TAG, "play -> stream=$stream (soundId=$soundId, loaded=$loaded)")
+        return stream != 0
     }
 
     /** Silent ringer mode means silent: no launch sound, whatever the setting says. */
@@ -67,10 +124,12 @@ object SplashSound {
     }
 
     /** Give the memory back once the launch is over. */
+    @Synchronized
     fun release() {
         pool?.release()
         pool = null
         loaded = false
         soundId = 0
+        latch = CountDownLatch(1)
     }
 }

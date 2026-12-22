@@ -8,6 +8,25 @@ and a home screen icon that changes with the theme.
 It works offline, it needs no permissions, and it is small on purpose. The whole
 calculator is about 900 lines of Kotlin, and it is meant to be read.
 
+## What is new in 8.9
+
+The launch sound actually plays.
+
+- 8.8 was silent on both of his devices. Two defects, both real:
+  1. `play` was called a few milliseconds after `SoundPool.load`, and SoundPool
+     plays nothing - returns 0, throws nothing - until the clip has finished
+     loading.
+  2. The "loaded" flag was a plain Boolean written from SoundPool's callback
+     thread and read on the main thread. With no synchronisation the main thread
+     is allowed to keep seeing `false` forever, so the sound could stay silent even
+     after a successful load.
+- Now a CountDownLatch carries the signal, the flag is volatile, and the launch
+  waits for the clip - off the main thread, 400 ms ceiling - before starting the
+  animation, so the picture and the sound begin on the same tick. If the clip never
+  arrives, the animation starts without it: the splash can never hang.
+- The play call's return value is logged, along with the load status and the ringer
+  decision, so a silent launch can be diagnosed from a logcat instead of guessed at.
+
 ## What is new in 8.8
 
 The launch has a sound.
