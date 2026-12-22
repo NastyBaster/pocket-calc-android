@@ -8,6 +8,19 @@ and a home screen icon that changes with the theme.
 It works offline, the only thing it asks the phone for is vibration, and it is small on purpose. The whole
 calculator is about 900 lines of Kotlin, and it is meant to be read.
 
+## What is new in 8.17
+
+The close mark is drawn from the menu mark's own measurements.
+
+- 8.16 drew it with its own numbers - shorter arms and, at 45 degrees, a stroke that read
+  as twice the bars' weight - so the two marks looked like two different icon sets.
+- The diagonals now take the bars' length, the bars' stroke and the bars' hairline skip
+  from the same three constants, and each skip sits well out along an arm at a different
+  place on each diagonal, so the gaps read as pen skips in a line instead of a hole
+  punched through the middle where the lines cross.
+- `MenuGlyphCompareTest` renders both marks side by side at device density with no
+  downscaling, which is the picture that would have caught the first version.
+
 ## What is new in 8.16
 
 One control, and the notch earns its height back.

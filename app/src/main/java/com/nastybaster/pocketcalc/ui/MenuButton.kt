@@ -97,16 +97,16 @@ private fun rememberTearPhase(enabled: Boolean): Float {
 
 /** Three bars, each broken once, the break in a different place on each. */
 private fun DrawScope.skipBars(ink: Color) {
-    val barHeight = size.height * 0.062f
+    val barHeight = size.height * BAR_HEIGHT
     val gap = size.height * 0.14f
     val left = size.width * 0.22f
-    val width = size.width * 0.56f
+    val width = size.width * BAR_SHARE
     val top = (size.height - (barHeight * 3 + gap * 2)) / 2f
     val breaks = floatArrayOf(0.38f, 0.66f, 0.52f)
     // A hairline break. The two halves are drawn with rounded ends, so the break a
     // reader sees is wider than the gap itself: keep the gap tiny or each bar reads as
     // two dashes instead of one line with a fault in it.
-    val skip = width * 0.02f
+    val skip = size.width * SKIP_SHARE
     val radius = CornerRadius(barHeight / 2f)
     for (i in 0 until 3) {
         val y = top + i * (barHeight + gap)
@@ -189,21 +189,30 @@ internal fun MenuMorphButton(
     }
 }
 
-/** The close mark in the same language: two diagonals, each with the pen skip in it. */
+/**
+ * The close mark in the same language: two diagonals, each with the pen skip in it.
+ *
+ * Measured from the bars rather than guessed: the diagonals are the same length as the
+ * bars ([BAR_SHARE] of the box), the same stroke ([BAR_HEIGHT]), and the same hairline
+ * skip ([SKIP_SHARE]). The skip sits well out along each arm, at a different place on
+ * each diagonal, so the gaps read as pen skips in a line rather than as a hole punched
+ * through the middle of the mark where the two lines cross.
+ */
 private fun DrawScope.skipClose(ink: Color) {
-    val barHeight = size.height * 0.062f
-    val inset = size.width * 0.30f
-    val skip = size.width * 0.05f
+    val barHeight = size.height * BAR_HEIGHT
+    val length = size.width * BAR_SHARE
+    val skip = size.width * SKIP_SHARE
     val radius = CornerRadius(barHeight / 2f)
+    val top = size.height * 0.5f - barHeight / 2f
     rotate(45f, pivot = center) {
-        drawSkippedBar(ink, inset, size.height * 0.5f - barHeight / 2f, size.width - inset * 2f, barHeight, skip, radius)
+        drawSkippedBar(ink, size.width * 0.5f - length / 2f, top, length, barHeight, skip, 0.22f, radius)
     }
     rotate(-45f, pivot = center) {
-        drawSkippedBar(ink, inset, size.height * 0.5f - barHeight / 2f, size.width - inset * 2f, barHeight, skip, radius)
+        drawSkippedBar(ink, size.width * 0.5f - length / 2f, top, length, barHeight, skip, 0.78f, radius)
     }
 }
 
-/** One bar with the pen skip in the middle of it. */
+/** One bar with the pen skip in it, at [breakAt] along its length. */
 private fun DrawScope.drawSkippedBar(
     ink: Color,
     left: Float,
@@ -211,19 +220,27 @@ private fun DrawScope.drawSkippedBar(
     width: Float,
     height: Float,
     skip: Float,
+    breakAt: Float,
     radius: CornerRadius
 ) {
-    val mid = left + width / 2f
+    val cut = left + width * breakAt
     drawRoundRect(
         color = ink,
         topLeft = Offset(left, top),
-        size = Size(mid - skip / 2f - left, height),
+        size = Size(cut - skip / 2f - left, height),
         cornerRadius = radius
     )
     drawRoundRect(
         color = ink,
-        topLeft = Offset(mid + skip / 2f, top),
-        size = Size(left + width - (mid + skip / 2f), height),
+        topLeft = Offset(cut + skip / 2f, top),
+        size = Size(left + width - (cut + skip / 2f), height),
         cornerRadius = radius
     )
 }
+
+/** The bar's stroke and length as shares of the button box, shared by both marks. */
+private const val BAR_HEIGHT = 0.062f
+private const val BAR_SHARE = 0.56f
+
+/** The pen skip, as a share of the box. The same on the bars and on the diagonals. */
+private const val SKIP_SHARE = 0.02f
