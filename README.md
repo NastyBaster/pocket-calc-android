@@ -8,6 +8,33 @@ and a home screen icon that changes with the theme.
 It works offline, the only thing it asks the phone for is vibration, and it is small on purpose. The whole
 calculator is about 900 lines of Kotlin, and it is meant to be read.
 
+## What is new in 8.15
+
+A menu, and the whole screen.
+
+- The header is now the title and one button. The theme chip, the sound control and the
+  info button moved into a full-screen menu that holds all five themes, all three sound
+  modes, the full screen toggle and the about text, every one of them visible at once.
+  Nothing in the menu opens a second page.
+- The menu arrives with the launch's glitch and leaves with the same thing in reverse:
+  the same 500 ms, the same settle at 330 ms, the same slices shifting at their own
+  rates, the same tear lines and interference. It does not replay the thirty pre-rendered
+  frames of the mark - those are a picture of the logo - it applies the same ingredients
+  to the page. On a tall window the sections spread over the whole height; on a short one
+  the page scrolls instead of stacking at the top.
+- Full screen hides the status bar and only the status bar. The navigation buttons stay:
+  his phone uses the three-button bar, and hiding it turns leaving the app into a swipe.
+  The setting lives in the menu, persists, and defaults to on.
+- **The insets.** The top padding is no longer `safeDrawingPadding`: it is the larger of
+  the status bar and the display cutout, animated over 220 ms. So when the bar hides the
+  header slides up by exactly the bar's height instead of jumping, and the notch is still
+  honoured when the bar is gone. The sides and the bottom still come from the safe area,
+  because the navigation bar is never hidden. The bar is hidden before the first frame is
+  drawn on a cold start, so it never appears and slides away.
+- The menu button ships as three bars with the pen-skip break the letters have, a break in
+  a different place on each bar. The other candidate, a glyph that tears every three
+  seconds, is in `MenuButton.kt` behind `MenuGlyphKind.TEAR`, ready to swap in.
+
 ## What is new in 8.14
 
 The vibration works on the Oppo. The constant was wrong.

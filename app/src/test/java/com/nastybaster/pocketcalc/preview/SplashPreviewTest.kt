@@ -51,7 +51,7 @@ private fun state(): CalcState {
 private fun frame(tMs: Int): @androidx.compose.runtime.Composable () -> Unit = {
     PocketCalcTheme(CalcTheme.AMBER) {
         Box(Modifier.fillMaxSize()) {
-            CalcScreen(state = state(), theme = CalcTheme.AMBER, onAction = {}, onCycleTheme = {})
+            CalcScreen(state = state(), theme = CalcTheme.AMBER, onAction = {}, onOpenMenu = {})
             GlitchOverlay(tMs = tMs, modifier = Modifier.alpha(fadeAlpha(tMs)))
         }
     }

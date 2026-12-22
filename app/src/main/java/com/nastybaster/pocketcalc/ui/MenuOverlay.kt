@@ -1,0 +1,541 @@
+package com.nastybaster.pocketcalc.ui
+
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.nastybaster.pocketcalc.KeyFeedback
+import com.nastybaster.pocketcalc.R
+import com.nastybaster.pocketcalc.SoundMode
+import com.nastybaster.pocketcalc.ui.launch.SplashFrames
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+/**
+ * Everything the header used to carry, on one full-screen page.
+ *
+ * The header had four things in a row above a keypad: a title, a sound control, an
+ * info button and a theme chip. That is furniture. So the header keeps the title and
+ * one button, and this holds the rest - all five themes, all three sound modes, full
+ * screen, and the about text - every one of them visible at once. Nothing here opens
+ * a second page: the screen is tall, and hiding four options behind four taps would
+ * be a waste of it.
+ *
+ * ## The arrival
+ *
+ * It glitches in with the same language as the app opening, and out in reverse: the
+ * same 500 ms, the same settle at 330 ms, the same horizontal slices sliding at their
+ * own rates, the same tear lines and interference. What it does not do is replay the
+ * thirty pre-rendered frames of the mark - those are a picture of the logo, and
+ * drawing them over a menu would put the logo on top of the menu. The ingredients and
+ * the timing come from the launch renderer; they are applied to the page instead of to
+ * the mark.
+ */
+@Composable
+fun MenuOverlay(
+    theme: CalcTheme,
+    soundMode: SoundMode,
+    fullScreen: Boolean,
+    onPickTheme: (CalcTheme) -> Unit,
+    onPickSound: (SoundMode) -> Unit,
+    onToggleFullScreen: () -> Unit,
+    onClosed: () -> Unit,
+    modifier: Modifier = Modifier,
+    initialTimeMs: Int = 0
+) {
+    val context = LocalContext.current
+    val view = LocalView.current
+    val privacyUrl = stringResource(R.string.privacy_url)
+    var tMs by remember { mutableIntStateOf(initialTimeMs.coerceIn(0, GLITCH_MS)) }
+    var closing by remember { mutableStateOf(false) }
+
+    LaunchedEffect(closing) {
+        val from = if (closing) GLITCH_MS else tMs
+        val to = if (closing) 0 else GLITCH_MS
+        val span = abs(to - from)
+        if (span > 0) {
+            var startNanos = -1L
+            while (true) {
+                val now = withFrameNanos { it }
+                if (startNanos < 0L) startNanos = now
+                val elapsed = ((now - startNanos) / 1_000_000L).toInt()
+                val progress = (elapsed.toFloat() / span).coerceIn(0f, 1f)
+                tMs = (from + (to - from) * progress).roundToInt()
+                if (progress >= 1f) break
+            }
+        }
+        tMs = to
+        if (closing) onClosed()
+    }
+
+    // Back closes the menu, which is what a full-screen overlay should do. Guarded
+    // because a render harness composes this without an activity behind it.
+    if (LocalOnBackPressedDispatcherOwner.current != null) {
+        BackHandler(enabled = !closing) { closing = true }
+    }
+
+    val decay = glitchDecay(tMs)
+    val alpha = 0.35f + 0.65f * (1f - decay)
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Color(SplashFrames.Background))
+            .drawBehind { interference(decay) }
+    ) {
+        // On a tall window the sections are spread over the whole height, because a
+        // page with four rows at the top and a band of nothing underneath looks
+        // unfinished. On a short window - a phone on its side - the same page scrolls
+        // instead, and the gaps become ordinary ones.
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val tall = maxHeight >= 560.dp
+            val gaps = tall
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(if (tall) Modifier else Modifier.verticalScroll(rememberScrollState()))
+                    .padding(horizontal = 26.dp, vertical = 20.dp)
+            ) {
+            GlitchRow(index = 0, tMs = tMs) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Image(
+                        painter = painterResource(R.drawable.splash_hold),
+                        contentDescription = null,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.height(56.dp)
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        text = "MENU",
+                        color = Ink.copy(alpha = alpha),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        letterSpacing = 3.sp,
+                        modifier = Modifier.weight(1f)
+                    )
+                    CloseButton(alpha = alpha) { closing = true }
+                }
+            }
+
+            PageGap(weight = 0.5f, tall = gaps)
+
+            SectionLabel("THEME", alpha)
+            Row(
+                modifier = Modifier.fillMaxWidth().heightIn(min = 96.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                for ((index, option) in CalcTheme.entries.withIndex()) {
+                    GlitchRow(index = index + 1, tMs = tMs, modifier = Modifier.weight(1f)) {
+                        ThemeSwatch(
+                            theme = option,
+                            selected = option == theme,
+                            alpha = alpha,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { onPickTheme(option) }
+                    }
+                }
+            }
+
+            PageGap(weight = 0.4f, tall = gaps)
+
+            SectionLabel("SOUND", alpha)
+            Row(
+                modifier = Modifier.fillMaxWidth().heightIn(min = 96.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                for ((index, option) in SoundMode.values().withIndex()) {
+                    GlitchRow(index = index + 7, tMs = tMs, modifier = Modifier.weight(1f)) {
+                        SoundOption(
+                            mode = option,
+                            selected = option == soundMode,
+                            alpha = alpha,
+                            modifier = Modifier.fillMaxWidth(),
+                            onPick = { onPickSound(option) },
+                            onLongPress = {
+                                Toast.makeText(
+                                    context,
+                                    KeyFeedback.pressReport(view, context, option),
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
+                        )
+                    }
+                }
+            }
+
+            PageGap(weight = 0.4f, tall = gaps)
+
+            SectionLabel("SCREEN", alpha)
+            GlitchRow(index = 11, tMs = tMs) {
+                FullScreenRow(fullScreen, alpha, onToggleFullScreen)
+            }
+
+            PageGap(weight = 0.6f, tall = gaps)
+
+            SectionLabel("ABOUT", alpha)
+            GlitchRow(index = 12, tMs = tMs) {
+                Column {
+                    Text(
+                        text = "Collects nothing, asks the phone for vibration only, and " +
+                            "works offline. The privacy policy is one page and says the " +
+                            "same thing in more words.",
+                        color = Dim.copy(alpha = alpha),
+                        fontSize = 13.sp,
+                        lineHeight = 19.sp
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = "Open the privacy policy",
+                        color = Ink.copy(alpha = alpha),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(10.dp))
+                            .pointerInput(privacyUrl) {
+                                detectTapGestures {
+                                    runCatching {
+                                        context.startActivity(
+                                            Intent(Intent.ACTION_VIEW, Uri.parse(privacyUrl))
+                                        )
+                                    }
+                                }
+                            }
+                            .padding(horizontal = 14.dp, vertical = 9.dp)
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        text = "Pocket Calculator ${versionName(context)}",
+                        color = Dim.copy(alpha = alpha),
+                        fontSize = 11.sp
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ThemeSwatch(
+    theme: CalcTheme,
+    selected: Boolean,
+    alpha: Float,
+    modifier: Modifier,
+    onPick: () -> Unit
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (selected) Color.White.copy(alpha = 0.06f) else Color.Transparent)
+            .pointerInput(theme) { detectTapGestures { onPick() } }
+            .semantics { contentDescription = "Theme ${theme.name}" }
+            .padding(vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            if (selected) {
+                Box(
+                    Modifier
+                        .size(40.dp)
+                        .border(1.dp, Color.White.copy(alpha = 0.55f * alpha), CircleShape)
+                )
+            }
+            Box(Modifier.size(26.dp).background(theme.palette.accent, CircleShape))
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = theme.name.lowercase().replaceFirstChar { it.uppercase() },
+            color = (if (selected) Ink else Dim).copy(alpha = alpha),
+            fontSize = 11.sp,
+            maxLines = 1,
+            textAlign = TextAlign.Center
+        )
+    }
+}
+
+@Composable
+private fun SoundOption(
+    mode: SoundMode,
+    selected: Boolean,
+    alpha: Float,
+    modifier: Modifier,
+    onPick: () -> Unit,
+    onLongPress: () -> Unit
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (selected) Color.White.copy(alpha = 0.06f) else Color.Transparent)
+            .then(
+                if (selected) {
+                    Modifier.border(1.dp, Color.White.copy(alpha = 0.20f * alpha), RoundedCornerShape(14.dp))
+                } else {
+                    Modifier
+                }
+            )
+            .pointerInput(mode) {
+                detectTapGestures(onTap = { onPick() }, onLongPress = { onLongPress() })
+            }
+            .semantics { contentDescription = "Sound ${mode.label}" }
+            .padding(vertical = 14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        SoundGlyph(
+            mode = mode,
+            ink = (if (selected) Ink else Dim).copy(alpha = alpha),
+            modifier = Modifier.size(28.dp)
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = mode.label,
+            color = (if (selected) Ink else Dim).copy(alpha = alpha),
+            fontSize = 11.sp,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun FullScreenRow(on: Boolean, alpha: Float, onToggle: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color.White.copy(alpha = 0.05f))
+            .pointerInput(on) { detectTapGestures { onToggle() } }
+            .semantics { contentDescription = "Full screen, ${if (on) "on" else "off"}" }
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        FullScreenGlyph(ink = Ink.copy(alpha = alpha), modifier = Modifier.size(24.dp))
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(text = "Full screen", color = Ink.copy(alpha = alpha), fontSize = 15.sp)
+            Text(
+                text = "Hides the status bar. The navigation buttons stay.",
+                color = Dim.copy(alpha = alpha),
+                fontSize = 11.sp
+            )
+        }
+        Switch(on = on, alpha = alpha)
+    }
+}
+
+/**
+ * A gap that spreads the page on a tall window and is an ordinary gap on a short one.
+ *
+ * Weights inside a scrolling column are not allowed - the height would be infinite -
+ * so the two cases cannot share one modifier.
+ */
+@Composable
+private fun ColumnScope.PageGap(weight: Float, tall: Boolean) {
+    if (tall) {
+        Spacer(Modifier.weight(weight))
+    } else {
+        Spacer(Modifier.height((24 * weight).dp))
+    }
+}
+
+@Composable
+private fun SectionLabel(text: String, alpha: Float) {
+    Text(
+        text = text,
+        color = Dim.copy(alpha = alpha),
+        fontSize = 11.sp,
+        fontWeight = FontWeight.Medium,
+        letterSpacing = 2.sp,
+        modifier = Modifier.padding(start = 2.dp, top = 2.dp, bottom = 6.dp)
+    )
+}
+
+@Composable
+private fun GlitchRow(
+    index: Int,
+    tMs: Int,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    val decay = glitchDecay(tMs)
+    val shift = rowJitter(index) * 16f * decay
+    Box(modifier.offset(x = shift.dp)) { content() }
+}
+
+@Composable
+private fun Switch(on: Boolean, alpha: Float) {
+    Canvas(Modifier.size(width = 38.dp, height = 22.dp)) {
+        val r = size.height / 2f
+        drawRoundRect(
+            color = if (on) Accent.copy(alpha = alpha) else Color.White.copy(alpha = 0.16f * alpha),
+            cornerRadius = CornerRadius(r)
+        )
+        val knob = r * 0.78f
+        drawCircle(
+            color = if (on) Color(0xFF111114) else Color.White.copy(alpha = 0.75f * alpha),
+            radius = knob,
+            center = Offset(if (on) size.width - r else r, r)
+        )
+    }
+}
+
+@Composable
+private fun CloseButton(alpha: Float, onClick: () -> Unit) {
+    Canvas(
+        Modifier
+            .size(44.dp)
+            .clip(CircleShape)
+            .pointerInput(Unit) { detectTapGestures { onClick() } }
+            .semantics { contentDescription = "Close the menu" }
+    ) {
+        val stroke = size.width * 0.06f
+        val inset = size.width * 0.32f
+        drawLine(
+            color = Ink.copy(alpha = alpha),
+            start = Offset(inset, inset),
+            end = Offset(size.width - inset, size.height - inset),
+            strokeWidth = stroke
+        )
+        drawLine(
+            color = Ink.copy(alpha = alpha),
+            start = Offset(size.width - inset, inset),
+            end = Offset(inset, size.height - inset),
+            strokeWidth = stroke
+        )
+    }
+}
+
+private fun DrawScope.fullScreenGlyph(ink: Color) {
+    val w = size.width
+    val h = size.height
+    val stroke = w * 0.07f
+    val arm = w * 0.26f
+    val inset = w * 0.14f
+    val lines = listOf(
+        Offset(inset, inset) to Offset(inset + arm, inset),
+        Offset(inset, inset) to Offset(inset, inset + arm),
+        Offset(w - inset, inset) to Offset(w - inset - arm, inset),
+        Offset(w - inset, inset) to Offset(w - inset, inset + arm),
+        Offset(inset, h - inset) to Offset(inset + arm, h - inset),
+        Offset(inset, h - inset) to Offset(inset, h - inset - arm),
+        Offset(w - inset, h - inset) to Offset(w - inset - arm, h - inset),
+        Offset(w - inset, h - inset) to Offset(w - inset, h - inset - arm)
+    )
+    for ((start, end) in lines) {
+        drawLine(color = ink, start = start, end = end, strokeWidth = stroke)
+    }
+}
+
+@Composable
+private fun FullScreenGlyph(ink: Color, modifier: Modifier) {
+    Canvas(modifier) { fullScreenGlyph(ink) }
+}
+
+private fun versionName(context: android.content.Context): String = runCatching {
+    context.packageManager.getPackageInfo(context.packageName, 0).versionName
+}.getOrNull() ?: ""
+
+private fun DrawScope.interference(decay: Float) {
+    if (decay <= 0.001f) return
+    for (i in 0 until TEARS) {
+        drawRect(
+            color = Color.White.copy(alpha = 0.30f * decay * tearBias(i)),
+            topLeft = Offset(0f, size.height * tearRow(i)),
+            size = Size(size.width, if (i % 3 == 0) 2f else 1f)
+        )
+    }
+    var y = 0f
+    while (y < size.height) {
+        drawRect(
+            color = Color.White.copy(alpha = 0.035f * decay),
+            topLeft = Offset(0f, y),
+            size = Size(size.width, 1f)
+        )
+        y += 3f
+    }
+}
+
+private const val GLITCH_MS = 500
+private const val SETTLE_MS = 330f
+private const val TEARS = 7
+
+private fun glitchDecay(tMs: Int): Float {
+    val t = tMs.coerceIn(0, GLITCH_MS).toFloat()
+    return (1f - (t / SETTLE_MS).coerceIn(0f, 1f)).let { it * it }
+}
+
+private fun rowJitter(index: Int): Float {
+    var x = index * 1103515245 + 12345
+    x = x xor (x shr 13)
+    val n = (x * 2654435761u.toInt()) and 0xFFFF
+    return (n / 65535f) * 2f - 1f
+}
+
+private fun tearRow(i: Int): Float = ((rowJitter(i + 40) + 1f) / 2f).coerceIn(0.05f, 0.95f)
+
+private fun tearBias(i: Int): Float = 0.5f + ((rowJitter(i + 80) + 1f) / 2f)
+
+private val Ink = Color(0xFFE8E8EC)
+private val Dim = Color(0xFF8F8F98)
+private val Accent = Color(0xFFE8B04B)

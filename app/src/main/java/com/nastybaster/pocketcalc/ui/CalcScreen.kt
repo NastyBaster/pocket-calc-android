@@ -1,5 +1,6 @@
 package com.nastybaster.pocketcalc.ui
 
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -21,8 +22,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -44,6 +51,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -111,13 +119,19 @@ fun CalcScreen(
     state: CalcState,
     theme: CalcTheme,
     onAction: (CalcAction) -> Unit,
-    onCycleTheme: () -> Unit,
-    modifier: Modifier = Modifier,
-    soundMode: SoundMode = SoundMode.SOUND,
-    onCycleSound: () -> Unit = {}
+    onOpenMenu: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val palette = theme.palette
     val armed = Display.armedOperator(state)
+    val density = LocalDensity.current
+    val notch = WindowInsets.displayCutout.getTop(density)
+    val bar = WindowInsets.statusBars.getTop(density)
+    val topInset by animateDpAsState(
+        targetValue = with(density) { maxOf(notch, bar).toDp() },
+        animationSpec = tween(durationMillis = 220),
+        label = "topInset"
+    )
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -132,8 +146,19 @@ fun CalcScreen(
                     )
                 )
             }
-            // Keep the keys clear of the status bar, the notch and the gesture bar.
-            .safeDrawingPadding(),
+            // The top is animated rather than taken straight from the insets: in
+            // full screen the status bar inset goes to zero, and snapping the header
+            // up by its height would read as a jump. A 220 ms slide is the same
+            // change, done on purpose. The notch is honoured either way, so nothing
+            // is ever clipped by it.
+            .padding(top = topInset)
+            // The sides and the bottom still come from the safe area, because the
+            // navigation bar is never hidden.
+            .windowInsetsPadding(
+                WindowInsets.safeDrawing.only(
+                    WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom
+                )
+            ),
         contentAlignment = Alignment.TopCenter
     ) {
         BoxWithConstraints(
@@ -151,13 +176,11 @@ fun CalcScreen(
                 // rather than the phone's padding stretched over a 1280dp screen.
                 val outer = (minOf(maxWidth, maxHeight) * 0.045f).coerceIn(14.dp, 40.dp)
                 RailsLayout(
-                    soundMode = soundMode,
-                    onCycleSound = onCycleSound,
                     state = state,
                     metrics = Metrics.of(minOf(maxWidth.value / 800f, maxHeight.value / 400f)),
                     outer = outer,
                     onAction = onAction,
-                    onCycleTheme = onCycleTheme
+                    onOpenMenu = onOpenMenu
                 )
                 return@BoxWithConstraints
             }
@@ -209,7 +232,7 @@ fun CalcScreen(
                     Modifier.fillMaxWidth().weight(1.9f)
                 }
 
-                Header(palette, metrics, onCycleTheme, soundMode, onCycleSound)
+                Header(palette, metrics, onOpenMenu)
 
                 DisplayPanel(state = state, metrics = metrics, modifier = displayModifier)
 
@@ -259,18 +282,19 @@ internal data class Metrics(
 }
 
 /**
- * The top line: the app's name, and the theme button on the right.
+ * The top line: the app's name, and one button.
  *
- * The theme button is the only control up here. One tap moves to the next
- * theme; the choice is saved, so the app opens in it next time.
+ * It used to carry four things - the title, the sound control, an info button and the
+ * theme chip - which is a lot of furniture above a keypad. Everything but the title
+ * and the menu button now lives in the menu.
  */
 @Composable
 internal fun Header(
     palette: CalcPalette,
     metrics: Metrics,
-    onCycleTheme: () -> Unit,
-    soundMode: SoundMode = SoundMode.SOUND,
-    onCycleSound: () -> Unit = {}
+    onOpenMenu: () -> Unit,
+    menuGlyph: MenuGlyphKind = MenuGlyphKind.SKIP,
+    menuTear: Float? = null
 ) {
     Row(
         modifier = Modifier
@@ -288,61 +312,7 @@ internal fun Header(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
-        SoundButton(palette, soundMode, onCycleSound)
-        PrivacyButton(palette)
-        ThemeButton(palette, metrics, onCycleTheme)
-    }
-}
-
-/** A small pill: the theme's own colour as a dot, then its name. Tap to change. */
-@Composable
-internal fun ThemeButton(palette: CalcPalette, metrics: Metrics, onCycleTheme: () -> Unit) {
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.94f else 1f,
-        animationSpec = tween(durationMillis = 90),
-        label = "themeButtonScale"
-    )
-
-    Row(
-        modifier = Modifier
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .clip(CircleShape)
-            .background(palette.util)
-            .border(1.dp, palette.displayEdge, CircleShape)
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                onClick = onCycleTheme
-            )
-            .semantics { contentDescription = "Theme: ${palette.name}. Tap to change." }
-            .padding(
-                start = metrics.dp(9f),
-                end = metrics.dp(12f),
-                top = metrics.dp(7f),
-                bottom = metrics.dp(7f)
-            ),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        // The dot, with a soft halo around it, exactly like the web version's.
-        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(metrics.dp(12f))) {
-            Box(Modifier.size(metrics.dp(12f)).background(palette.accentGlow, CircleShape))
-            Box(Modifier.size(metrics.dp(6f)).background(palette.accent, CircleShape))
-        }
-        Spacer(Modifier.size(metrics.dp(6f)))
-        Text(
-            text = palette.name.uppercase(),
-            color = palette.inkDim,
-            fontSize = metrics.sp(10.5f),
-            fontWeight = FontWeight.Medium,
-            letterSpacing = 0.12.em,
-            maxLines = 1,
-            softWrap = false
-        )
+        MenuButton(ink = palette.inkDim, onClick = onOpenMenu, glyph = menuGlyph, tearPhase = menuTear)
     }
 }
 
@@ -648,9 +618,7 @@ private fun RailsLayout(
     metrics: Metrics,
     outer: Dp,
     onAction: (CalcAction) -> Unit,
-    onCycleTheme: () -> Unit,
-    soundMode: SoundMode,
-    onCycleSound: () -> Unit
+    onOpenMenu: () -> Unit
 ) {
     val palette = LocalCalcPalette.current
     val armed = Display.armedOperator(state)
@@ -679,7 +647,7 @@ private fun RailsLayout(
                     modifier = Modifier.size(metrics.dp(24f))
                 )
             }
-            ThemeKey(metrics, Modifier.fillMaxWidth().weight(1f), palette, onCycleTheme)
+            MenuKey(metrics, Modifier.fillMaxWidth().weight(1f), palette, onOpenMenu)
         }
 
         Spacer(Modifier.width(metrics.dp(14f)))
@@ -691,10 +659,6 @@ private fun RailsLayout(
                     metrics = metrics,
                     modifier = Modifier.fillMaxSize()
                 )
-                Row(modifier = Modifier.align(Alignment.TopStart)) {
-                    PrivacyButton(palette)
-                    SoundButton(palette, soundMode, onCycleSound)
-                }
             }
             Spacer(Modifier.height(metrics.dp(10f)))
             Row(
@@ -771,32 +735,35 @@ private fun Rail(metrics: Metrics, width: Dp, content: @Composable () -> Unit) {
 }
 
 /**
- * The theme key: the theme's own dot, and its name underneath, so it reads as
- * the theme button it is. Tap it and the colours change at once; the launcher
- * icon follows when the app is left, exactly as it does in portrait.
+ * The menu key, in the rail where the theme key used to be.
+ *
+ * A phone on its side has no header row, so the menu lives in the rail with the other
+ * once-in-a-while keys. Same glyph as the header button, so it is the same idea in
+ * both layouts.
  */
 @Composable
-private fun ThemeKey(metrics: Metrics, modifier: Modifier, palette: CalcPalette, onCycleTheme: () -> Unit) {
+private fun MenuKey(metrics: Metrics, modifier: Modifier, palette: CalcPalette, onOpenMenu: () -> Unit) {
     Key(
         style = KeyStyle.Util,
         metrics = metrics,
         modifier = modifier,
-        description = "Theme: ${palette.name}. Tap to change.",
-        // Changing the theme is not arithmetic: it gets no key click.
+        description = "Menu: themes, sound, full screen, about",
+        // Opening a menu is not arithmetic: it gets no key click.
         clickSound = false,
-        onClick = onCycleTheme
+        onClick = onOpenMenu
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            Box(contentAlignment = Alignment.Center, modifier = Modifier.size(metrics.dp(12f))) {
-                Box(Modifier.size(metrics.dp(12f)).background(palette.accentGlow, CircleShape))
-                Box(Modifier.size(metrics.dp(6f)).background(palette.accent, CircleShape))
-            }
+            MenuButton(
+                ink = palette.utilInk,
+                onClick = onOpenMenu,
+                modifier = Modifier.size(metrics.dp(26f))
+            )
             Spacer(Modifier.height(metrics.dp(5f)))
             Text(
-                text = palette.name.uppercase(),
+                text = "MENU",
                 color = palette.inkDim,
                 fontSize = metrics.sp(8.5f),
                 fontWeight = FontWeight.Medium,
@@ -811,7 +778,7 @@ private fun ThemeKey(metrics: Metrics, modifier: Modifier, palette: CalcPalette,
 @Composable
 private fun CalcScreenPreview() {
     PocketCalcTheme(CalcTheme.AMBER) {
-        CalcScreen(state = CalcState(), theme = CalcTheme.AMBER, onAction = {}, onCycleTheme = {})
+        CalcScreen(state = CalcState(), theme = CalcTheme.AMBER, onAction = {}, onOpenMenu = {})
     }
 }
 
@@ -819,7 +786,7 @@ private fun CalcScreenPreview() {
 @Composable
 private fun CalcScreenPaperPreview() {
     PocketCalcTheme(CalcTheme.PAPER) {
-        CalcScreen(state = CalcState(), theme = CalcTheme.PAPER, onAction = {}, onCycleTheme = {})
+        CalcScreen(state = CalcState(), theme = CalcTheme.PAPER, onAction = {}, onOpenMenu = {})
     }
 }
 
@@ -828,6 +795,6 @@ private fun CalcScreenPaperPreview() {
 @Composable
 private fun CalcScreenTabletPreview() {
     PocketCalcTheme(CalcTheme.OCEAN) {
-        CalcScreen(state = CalcState(), theme = CalcTheme.OCEAN, onAction = {}, onCycleTheme = {})
+        CalcScreen(state = CalcState(), theme = CalcTheme.OCEAN, onAction = {}, onOpenMenu = {})
     }
 }

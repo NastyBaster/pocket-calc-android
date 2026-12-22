@@ -22,8 +22,12 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.nastybaster.pocketcalc.ui.CalcScreen
 import com.nastybaster.pocketcalc.ui.CalcTheme
+import com.nastybaster.pocketcalc.ui.FullScreenStore
+import com.nastybaster.pocketcalc.ui.MenuOverlay
 import com.nastybaster.pocketcalc.ui.LocalSoundMode
 import com.nastybaster.pocketcalc.ui.PocketCalcTheme
 import com.nastybaster.pocketcalc.ui.SoundStore
@@ -65,8 +69,15 @@ class MainActivity : ComponentActivity() {
     private val theme = mutableStateOf(CalcTheme.AMBER)
     private val soundMode = mutableStateOf(SoundMode.SOUND)
 
+    /** Whether the menu is over the calculator. */
+    private val menuOpen = mutableStateOf(false)
+
+    /** Whether the status bar is hidden. On by default: he wants the whole screen. */
+    private val fullScreen = mutableStateOf(true)
+
     private lateinit var themeStore: ThemeStore
     private lateinit var soundStore: SoundStore
+    private lateinit var fullScreenStore: FullScreenStore
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -82,6 +93,12 @@ class MainActivity : ComponentActivity() {
         // Decoded here as well as in the trampoline: the keys are the one thing in
         // the app that must never wait for a decoder on first use.
         KeySound.preload(this)
+
+        // Decided and applied before the first frame is drawn, so a launch in full
+        // screen never shows the status bar sliding away.
+        fullScreenStore = FullScreenStore(this)
+        fullScreen.value = fullScreenStore.load()
+        applyFullScreen(fullScreen.value)
         applyTaskDescription(theme.value)
 
         // Decided here, before anything is drawn: the launch animation plays on
@@ -99,6 +116,8 @@ class MainActivity : ComponentActivity() {
             // the light Paper theme, light icons on the four dark ones. The window
             // colour behind Compose is set too, so there is no flash of the wrong
             // colour while the app starts.
+            LaunchedEffect(fullScreen.value) { applyFullScreen(fullScreen.value) }
+
             LaunchedEffect(current) {
                 val controller = WindowCompat.getInsetsController(window, view)
                 controller.isAppearanceLightStatusBars = current.palette.isLight
@@ -121,24 +140,7 @@ class MainActivity : ComponentActivity() {
                             state = state.value,
                             theme = current,
                             onAction = { action -> state.value = state.value.reduce(action) },
-                            soundMode = soundMode.value,
-                            onCycleSound = {
-                                val next = soundMode.value.next()
-                                soundMode.value = next
-                                soundStore.save(next)
-                            },
-                            onCycleTheme = {
-                                val next = current.next()
-                                theme.value = next
-                                themeStore.save(next)
-                                // The switcher entry follows the theme straight away;
-                                // it is a drawing of the app, not a component of the
-                                // package, so changing it cannot disturb anything.
-                                applyTaskDescription(next)
-                                // The home screen icon is not touched here. The saved
-                                // theme is the record of what it should become, and it
-                                // is written on the way out.
-                            }
+                            onOpenMenu = { menuOpen.value = true }
                         )
 
                         if (!splashDone) {
@@ -147,9 +149,62 @@ class MainActivity : ComponentActivity() {
                                 mode = soundMode.value
                             )
                         }
+
+                        if (menuOpen.value) {
+                            MenuOverlay(
+                                theme = current,
+                                soundMode = soundMode.value,
+                                fullScreen = fullScreen.value,
+                                onPickTheme = { picked ->
+                                    theme.value = picked
+                                    themeStore.save(picked)
+                                    // The switcher entry follows the theme straight
+                                    // away; it is a drawing of the app, not a
+                                    // component of the package.
+                                    applyTaskDescription(picked)
+                                    // The home screen icon is not touched here. The
+                                    // saved theme is the record of what it should
+                                    // become, and it is written on the way out.
+                                },
+                                onPickSound = { picked ->
+                                    soundMode.value = picked
+                                    soundStore.save(picked)
+                                },
+                                onToggleFullScreen = {
+                                    val next = !fullScreen.value
+                                    fullScreen.value = next
+                                    fullScreenStore.save(next)
+                                },
+                                onClosed = { menuOpen.value = false }
+                            )
+                        }
                     }
                 }
             }
+        }
+    }
+
+    /**
+     * Show or hide the status bar.
+     *
+     * Only the status bar. The navigation bar stays where it is: his phone uses the
+     * three buttons, and hiding those turns leaving the app into a swipe up from the
+     * edge, which a calculator he opens all day should not cost him.
+     *
+     * WindowInsetsController is the modern API - it is what WindowCompat resolves to
+     * on API 30 and above, and on older versions the same compat call falls back to
+     * the legacy window flags. BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE means a swipe
+     * from the top edge brings the bar back for a moment, which is the behaviour
+     * people expect and the reason the app is not a trap.
+     */
+    private fun applyFullScreen(enabled: Boolean) {
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        controller.systemBarsBehavior =
+            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        if (enabled) {
+            controller.hide(WindowInsetsCompat.Type.statusBars())
+        } else {
+            controller.show(WindowInsetsCompat.Type.statusBars())
         }
     }
 
@@ -171,6 +226,13 @@ class MainActivity : ComponentActivity() {
      * taking over and a rotation are not the user going anywhere, so they are
      * left to the trampoline's safety net at the next launch.
      */
+    override fun onResume() {
+        super.onResume()
+        // Coming back from the switcher or a transient swipe can leave the bar
+        // showing; the setting is the truth, so it is re-applied here.
+        applyFullScreen(fullScreen.value)
+    }
+
     override fun onStop() {
         super.onStop()
         if (!LauncherIcon.shouldApplyOnStop(isChangingConfigurations, isFinishing)) return

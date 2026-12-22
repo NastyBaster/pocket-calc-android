@@ -61,7 +61,7 @@ class StoreShotPortraitTest {
     fun portrait() {
         paparazzi.snapshot(name = "store-portrait") {
             PocketCalcTheme(CalcTheme.AMBER) {
-                CalcScreen(state = sampleState(), theme = CalcTheme.AMBER, onAction = {}, onCycleTheme = {})
+                CalcScreen(state = sampleState(), theme = CalcTheme.AMBER, onAction = {}, onOpenMenu = {})
             }
         }
     }
@@ -89,7 +89,7 @@ class StoreShotLandscapeTest {
     fun landscape() {
         paparazzi.snapshot(name = "store-landscape") {
             PocketCalcTheme(CalcTheme.PAPER) {
-                CalcScreen(state = sampleState(), theme = CalcTheme.PAPER, onAction = {}, onCycleTheme = {})
+                CalcScreen(state = sampleState(), theme = CalcTheme.PAPER, onAction = {}, onOpenMenu = {})
             }
         }
     }

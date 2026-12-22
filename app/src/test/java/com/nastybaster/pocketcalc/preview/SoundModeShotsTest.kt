@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -21,7 +22,7 @@ import com.nastybaster.pocketcalc.SoundMode
 import com.nastybaster.pocketcalc.ui.CalcTheme
 import com.nastybaster.pocketcalc.ui.LocalCalcPalette
 import com.nastybaster.pocketcalc.ui.PocketCalcTheme
-import com.nastybaster.pocketcalc.ui.SoundButton
+import com.nastybaster.pocketcalc.ui.SoundGlyph
 import org.junit.Rule
 import org.junit.Test
 
@@ -66,7 +67,7 @@ class SoundModeShotsTest {
                     ) {
                         for (mode in SoundMode.values()) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                SoundButton(palette = palette, mode = mode, onCycle = {})
+                                SoundGlyph(mode = mode, ink = palette.inkDim, modifier = Modifier.size(44.dp))
                                 Text(
                                     text = mode.label,
                                     color = palette.inkDim,

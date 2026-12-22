@@ -46,7 +46,7 @@ class LandscapePreviewTest {
         val state = sampleState()
         paparazzi.snapshot(name = "landscape-rails") {
             PocketCalcTheme(CalcTheme.AMBER) {
-                CalcScreen(state = state, theme = CalcTheme.AMBER, onAction = {}, onCycleTheme = {})
+                CalcScreen(state = state, theme = CalcTheme.AMBER, onAction = {}, onOpenMenu = {})
             }
         }
     }
