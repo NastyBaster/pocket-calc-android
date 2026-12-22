@@ -8,6 +8,21 @@ and a home screen icon that changes with the theme.
 It works offline, the only thing it asks the phone for is vibration, and it is small on purpose. The whole
 calculator is about 900 lines of Kotlin, and it is meant to be read.
 
+## What is new in 8.18
+
+The menu covers the whole window, and the two marks measure the same.
+
+- The menu was being drawn inside the page's inset padding, which had two consequences he
+  found on the device: its header sat lower than the calculator's by the height of that
+  padding, and a strip at the top of the window showed the calculator underneath instead
+  of the menu. It is drawn in the window's own box now, outside the padding, and given
+  the header's geometry so its control still lands where the header button was.
+- The close mark was a little over half the size it should have been: a bar rotated 45
+  degrees spans its length divided by root two, so the diagonals now take a length of
+  their own, and the menu header row is top aligned so the taller crest cannot push the
+  control down. Measured in the render, the menu button's centre sits at y 77.5 and the
+  close mark's at y 78, in a 562 pixel wide render at 420 dpi.
+
 ## What is new in 8.17
 
 The close mark is drawn from the menu mark's own measurements.

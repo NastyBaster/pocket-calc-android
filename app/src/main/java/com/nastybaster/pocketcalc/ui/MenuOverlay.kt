@@ -154,11 +154,15 @@ fun MenuOverlay(
                     .padding(horizontal = contentPadding)
             ) {
             GlitchRow(index = 0, tMs = tMs) {
+                // Top aligned, not centred: the crest is taller than the 44 dp control,
+                // and centring would push the control down by half the difference. The
+                // calculator's header row is exactly as tall as its button, so the two
+                // rows put the button at the same height only if this one is top aligned.
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = headerTop, end = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.Top
                 ) {
                     Image(
                         painter = painterResource(R.drawable.splash_hold),
@@ -173,7 +177,9 @@ fun MenuOverlay(
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Medium,
                         letterSpacing = 3.sp,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier
+                            .weight(1f)
+                            .align(Alignment.CenterVertically)
                     )
                     // The same control that opened the page, in the same place: the
                     // pen-skip bars fold into the pen-skip close as the page arrives,

@@ -199,16 +199,28 @@ internal fun MenuMorphButton(
  * through the middle of the mark where the two lines cross.
  */
 private fun DrawScope.skipClose(ink: Color) {
-    val barHeight = size.height * BAR_HEIGHT
-    val length = size.width * BAR_SHARE
+    // A diagonal of the same perpendicular width looks heavier than a horizontal bar:
+    // the eye measures across the stroke and the corner of a rotated bar reads as
+    // extra weight. So the diagonal is drawn thinner than the bar on purpose, to look
+    // the same weight. Named rather than folded into the bar's number.
+    val stroke = size.height * DIAGONAL_HEIGHT
+    // A bar rotated 45 degrees spans its own length divided by root two, so a diagonal
+    // has to be longer than a bar to fill the same box. This length puts the X's bounding
+    // box between the bars' width (0.56) and the height of the three-bar block (0.47), so
+    // the two marks read the same size without either one being literally equal.
+    val length = size.width * DIAGONAL_LENGTH
     val skip = size.width * SKIP_SHARE
-    val radius = CornerRadius(barHeight / 2f)
-    val top = size.height * 0.5f - barHeight / 2f
+    val radius = CornerRadius(stroke / 2f)
+    val top = size.height * 0.5f - stroke / 2f
+    // The two diagonals cross at the middle, so each arm is split into an outer half
+    // and an inner half. The skip sits in the middle of the outer half: far enough from
+    // the tip that there is a real piece of line before it, far enough from the crossing
+    // that the two gaps never read as one hole.
     rotate(45f, pivot = center) {
-        drawSkippedBar(ink, size.width * 0.5f - length / 2f, top, length, barHeight, skip, 0.22f, radius)
+        drawSkippedBar(ink, size.width * 0.5f - length / 2f, top, length, stroke, skip, 0.32f, radius)
     }
     rotate(-45f, pivot = center) {
-        drawSkippedBar(ink, size.width * 0.5f - length / 2f, top, length, barHeight, skip, 0.78f, radius)
+        drawSkippedBar(ink, size.width * 0.5f - length / 2f, top, length, stroke, skip, 0.68f, radius)
     }
 }
 
@@ -244,3 +256,15 @@ private const val BAR_SHARE = 0.56f
 
 /** The pen skip, as a share of the box. The same on the bars and on the diagonals. */
 private const val SKIP_SHARE = 0.02f
+
+/**
+ * The diagonals' stroke, as a share of the box, against the bars' [BAR_HEIGHT].
+ *
+ * Thinner on purpose: a 45 degree bar of the same perpendicular width reads as heavier
+ * than a horizontal one, so equal weight has to be drawn unequal. This is the optical
+ * correction, not an accident.
+ */
+private const val DIAGONAL_HEIGHT = 0.0496f
+
+/** How long the close mark's diagonals are, as a share of the box. */
+private const val DIAGONAL_LENGTH = 0.72f

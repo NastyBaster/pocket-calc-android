@@ -40,6 +40,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -161,8 +162,34 @@ fun CalcScreen(
     // What the page gained by not padding for the notch. It goes to the display, which
     // is the emptiest thing on the screen, so the keys stay exactly the size they are.
     val recovered = with(density) { (maxOf(notch, bar) - wanted).coerceAtLeast(0).toDp() }
+
+    // The menu, drawn over the whole window, with its header laid out at the position of
+    // the header button it replaced. The geometry comes from whichever layout is showing
+    // underneath, so it is handed in rather than guessed.
+    val menu: @Composable (Dp, Dp) -> Unit = { headerTop, headerPadding ->
+        MenuOverlay(
+            theme = theme,
+            soundMode = soundMode,
+            fullScreen = fullScreen,
+            onPickTheme = onPickTheme,
+            onPickSound = onPickSound,
+            onToggleFullScreen = onToggleFullScreen,
+            onClosed = onCloseMenu,
+            headerTop = headerTop,
+            contentPadding = headerPadding,
+            initialTimeMs = menuInitialTimeMs
+        )
+    }
+    // Two boxes: the outer one is the whole window, the inner one is the page inside the
+    // insets. The menu is drawn in the outer one so it covers everything - including the
+    // strip the status bar and the notch occupy - and it is given the header's geometry
+    // so its own control lands exactly where the header button was.
+    val menuHeaderTop = remember { mutableStateOf(24.dp) }
+    val menuPadding = remember { mutableStateOf(16.dp) }
+
+    Box(modifier = modifier.fillMaxSize()) {
     Box(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxSize()
             .drawBehind {
                 // Flat paper, with a soft glow at the top like the web page.
@@ -190,25 +217,6 @@ fun CalcScreen(
             ),
         contentAlignment = Alignment.TopCenter
     ) {
-        // The menu, drawn over everything, with its own header laid out at exactly the
-        // position of the header button it replaced: same top, same inset from the
-        // right. The geometry is passed in because it depends on which layout is
-        // showing underneath.
-        val menu: @Composable (Dp, Dp) -> Unit = { headerTop, headerEnd ->
-            MenuOverlay(
-                theme = theme,
-                soundMode = soundMode,
-                fullScreen = fullScreen,
-                onPickTheme = onPickTheme,
-                onPickSound = onPickSound,
-                onToggleFullScreen = onToggleFullScreen,
-                onClosed = onCloseMenu,
-                headerTop = headerTop,
-                contentPadding = headerEnd,
-                initialTimeMs = menuInitialTimeMs
-            )
-        }
-
         BoxWithConstraints(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.TopCenter
@@ -230,7 +238,8 @@ fun CalcScreen(
                     onAction = onAction,
                     onOpenMenu = onOpenMenu
                 )
-                if (menuOpen) menu(topInset + outer + 4.dp, outer)
+                menuHeaderTop.value = topInset + outer + 4.dp
+                menuPadding.value = outer
                 return@BoxWithConstraints
             }
 
@@ -294,13 +303,12 @@ fun CalcScreen(
                     modifier = keypadModifier
                 )
             }
-            if (menuOpen) {
-                menu(
-                    topInset + metrics.dp(8f).coerceIn(8.dp, 20.dp) + 4.dp,
-                    metrics.dp(12f).coerceIn(14.dp, 32.dp)
-                )
-            }
+            menuHeaderTop.value = topInset + metrics.dp(8f).coerceIn(8.dp, 20.dp) + 4.dp
+            menuPadding.value = metrics.dp(12f).coerceIn(14.dp, 32.dp)
         }
+    }
+
+        if (menuOpen) menu(menuHeaderTop.value, menuPadding.value)
     }
 }
 

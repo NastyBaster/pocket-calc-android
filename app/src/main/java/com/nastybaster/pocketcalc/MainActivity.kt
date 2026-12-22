@@ -26,6 +26,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.nastybaster.pocketcalc.ui.CalcScreen
 import com.nastybaster.pocketcalc.ui.CalcTheme
+import com.nastybaster.pocketcalc.ui.darkSystemBarIcons
 import com.nastybaster.pocketcalc.ui.FullScreenStore
 import com.nastybaster.pocketcalc.ui.LocalSoundMode
 import com.nastybaster.pocketcalc.ui.PocketCalcTheme
@@ -111,16 +112,17 @@ class MainActivity : ComponentActivity() {
             val current = theme.value
             val view = LocalView.current
 
-            // The system bar icons have to contrast with the theme: dark icons on
-            // the light Paper theme, light icons on the four dark ones. The window
-            // colour behind Compose is set too, so there is no flash of the wrong
-            // colour while the app starts.
+            // The system bar icons have to contrast with what is behind them, which
+            // is the menu's dark background while the menu is open and the theme's
+            // own paper otherwise. The window colour behind Compose is set too, so
+            // there is no flash of the wrong colour while the app starts.
             LaunchedEffect(fullScreen.value) { applyFullScreen(fullScreen.value) }
 
-            LaunchedEffect(current) {
+            LaunchedEffect(current, menuOpen.value) {
                 val controller = WindowCompat.getInsetsController(window, view)
-                controller.isAppearanceLightStatusBars = current.palette.isLight
-                controller.isAppearanceLightNavigationBars = current.palette.isLight
+                val darkIcons = darkSystemBarIcons(current, menuOpen.value)
+                controller.isAppearanceLightStatusBars = darkIcons
+                controller.isAppearanceLightNavigationBars = darkIcons
                 window.setBackgroundDrawable(ColorDrawable(current.palette.paper.toArgb()))
             }
 
