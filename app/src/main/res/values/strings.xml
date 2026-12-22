@@ -13,9 +13,6 @@
     <string name="equals">Equals</string>
     <string name="display">Display</string>
     <string name="keypad">Keypad</string>
-    <string name="about_and_privacy">About and privacy</string>
-    <string name="privacy_policy">Privacy policy</string>
-    <string name="close">Close</string>
-    <string name="privacy_body">A calculator that works offline. It collects nothing, asks for no permissions and has no network access. The only link here opens its privacy policy in your browser.</string>
+    <string name="about_and_privacy">Privacy policy. Collects nothing, needs no permissions, works offline.</string>
     <string name="privacy_url" translatable="false">https://nastybaster.github.io/pocket-calc-android/privacy/</string>
 </resources>
