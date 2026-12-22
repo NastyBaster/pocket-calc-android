@@ -3,6 +3,4 @@
     <color name="paper">#0D0F13</color>
     <color name="ink">#F4F2EE</color>
     <color name="accent">#E8A75C</color>
-    <!-- The launcher icon plate, from the brand pack: ink #FFFFFF on #111114. -->
-    <color name="icon_plate">#111114</color>
 </resources>

@@ -8,6 +8,33 @@ and a home screen icon that changes with the theme.
 It works offline, it needs no permissions, and it is small on purpose. The whole
 calculator is about 900 lines of Kotlin, and it is meant to be read.
 
+## What is new in 8.3
+
+The launcher icon goes back to what it was.
+
+- 8.2 briefly replaced the app icon with the RSN 007 mark. That was wrong: the mark
+  is the brand, and the app icon is the five theme icons and the switching that
+  comes with them. Every launcher resource is restored to the 8.1 state: the five
+  adaptive-icon XMLs, the five v33 variants and the twenty-five density PNGs.
+  Nothing RSN-shaped is left anywhere in the launcher path.
+- The splash is unchanged from 8.2: the pack's glitch, thirty frames, one second,
+  on a cold start only.
+- `store/icon-512.png` is the old icon again, so the listing matches the app.
+
+## What is new in 8.2
+
+The brand pack, in the app, where it belongs.
+
+- The launch animation is now the pack's glitch, frame for frame: thirty frames,
+  864 px, one second at 30 fps, shipped as WebP (367 KB for all thirty) and played
+  over the calculator on a cold start. Still once per process, never on a return
+  from the background, never on a rotation.
+- The mark is the pack's fine cut (12 units) with its pen-skip breaks, which is the
+  cut for anything large. The launcher's heavy cut is in the pack for his other
+  apps; this app does not use it.
+- `store/upload-key.md` is new: the steps to make the upload key in Android Studio
+  and what to store where, for Play App Signing.
+
 ## What is new in 8.1
 
 The launch animation, and the mark it lands on.
