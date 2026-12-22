@@ -1,21 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   What the window shows from the instant the tap lands, before a single line of
-  the app has run.
+  the app has run: the clean mark, on the colour the launch animation is drawn on.
 
-  It is frame 0 of the launch animation, drawn at exactly the size the animation
-  draws it, so the static picture and the first animated frame are the same
-  drawing: same source, same scale, same position. The handover cannot be seen.
+  This is the settled frame of the animation - the frame the glitch lands on - so
+  the still picture is the same drawing, from the same source, at the same size as
+  the mark the animation finishes on. The user asked for exactly this: the clean
+  logo first, then the effect. There is a visible step from this into the glitch's
+  first frame, and that step is wanted, not smoothed over.
 
   Why a raster and not the vector: the mark's pen-skip breaks are carried by a
   stroke dash pattern in the source artwork, and Android's VectorDrawable has no
-  stroke-dasharray, so the vectorised mark loses them - which is exactly what was
-  on screen before this. The frame from the animation carries the breaks because
-  it was rendered from the artwork that has them.
+  stroke-dasharray, so a vectorised mark loses them. This frame carries them.
 
-  The size: the pack draws the mark at 482/864 of its square frame, and the mark
-  is 260 dp wide, so the frame is 260 / 0.5579 = 466.03 dp. The animation computes
-  the same number from the same two constants in SplashFrames.kt.
+  The size is the one rule, shared with the animation (SplashFrames.kt): the mark
+  is 260 dp wide, the pack draws it at 482/864 of its square frame, so the frame is
+  260 / 0.5579 = 466.03 dp. Same box as every animated frame.
 -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item>
@@ -25,5 +25,5 @@
         android:width="466.03dp"
         android:height="466.03dp"
         android:gravity="center"
-        android:drawable="@drawable/splash_frame0" />
+        android:drawable="@drawable/splash_hold" />
 </layer-list>

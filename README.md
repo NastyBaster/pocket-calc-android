@@ -8,6 +8,20 @@ and a home screen icon that changes with the theme.
 It works offline, it needs no permissions, and it is small on purpose. The whole
 calculator is about 900 lines of Kotlin, and it is meant to be read.
 
+## What is new in 8.7
+
+The still mark is the clean one, by his call.
+
+- 8.6 showed the glitch's first frame as the static mark, which is already torn.
+  He looked at it and asked for the clean mark instead: the logo first, then the
+  effect.
+- The window background is now the animation's settled frame - the clean mark,
+  482 by 330 inside its 864 frame - drawn in the same 466.03 dp box as every
+  animated frame, so the mark is the same 260 dp wide. The step from the clean mark
+  into the glitch is deliberate and is not smoothed.
+- Everything else is unchanged: the animation still starts at its own frame 0 and
+  settles in one second, and the window still shows it from the first millisecond.
+
 ## What is new in 8.6
 
 The static mark is the first frame of the animation, breaks and all.
