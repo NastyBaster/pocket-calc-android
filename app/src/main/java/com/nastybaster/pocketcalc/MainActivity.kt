@@ -9,8 +9,14 @@ import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
 import androidx.core.content.ContextCompat
@@ -19,6 +25,8 @@ import com.nastybaster.pocketcalc.ui.CalcScreen
 import com.nastybaster.pocketcalc.ui.CalcTheme
 import com.nastybaster.pocketcalc.ui.PocketCalcTheme
 import com.nastybaster.pocketcalc.ui.ThemeStore
+import com.nastybaster.pocketcalc.ui.launch.LaunchSplash
+import com.nastybaster.pocketcalc.ui.launch.LaunchSplashOverlay
 
 /**
  * The only screen in the app.
@@ -66,6 +74,13 @@ class MainActivity : ComponentActivity() {
         theme.value = themeStore.load()
         applyTaskDescription(theme.value)
 
+        // Decided here, before anything is drawn: the launch animation plays on
+        // the first creation of this screen in this process and never again, so
+        // coming back from the background or turning the tablet opens straight
+        // onto the calculator.
+        val playSplash = LaunchSplash.shouldPlay(savedInstanceState != null) &&
+            LaunchSplash.animationsAllowed(this)
+
         setContent {
             val current = theme.value
             val view = LocalView.current
@@ -81,24 +96,36 @@ class MainActivity : ComponentActivity() {
                 window.setBackgroundDrawable(ColorDrawable(current.palette.paper.toArgb()))
             }
 
+            // The launch animation is drawn over the calculator, in the same
+            // frame, rather than in front of it: the screen underneath is laid
+            // out and drawn while the animation plays, so the animation costs
+            // its own length and nothing more.
+            var splashDone by remember { mutableStateOf(!playSplash) }
+
             PocketCalcTheme(current) {
-                CalcScreen(
-                    state = state.value,
-                    theme = current,
-                    onAction = { action -> state.value = state.value.reduce(action) },
-                    onCycleTheme = {
-                        val next = current.next()
-                        theme.value = next
-                        themeStore.save(next)
-                        // The switcher entry follows the theme straight away; it
-                        // is a drawing of the app, not a component of the package,
-                        // so changing it cannot disturb anything.
-                        applyTaskDescription(next)
-                        // The home screen icon is not touched here. The saved
-                        // theme is the record of what it should become, and it is
-                        // written on the way out.
+                Box(Modifier.fillMaxSize()) {
+                    CalcScreen(
+                        state = state.value,
+                        theme = current,
+                        onAction = { action -> state.value = state.value.reduce(action) },
+                        onCycleTheme = {
+                            val next = current.next()
+                            theme.value = next
+                            themeStore.save(next)
+                            // The switcher entry follows the theme straight away;
+                            // it is a drawing of the app, not a component of the
+                            // package, so changing it cannot disturb anything.
+                            applyTaskDescription(next)
+                            // The home screen icon is not touched here. The saved
+                            // theme is the record of what it should become, and it
+                            // is written on the way out.
+                        }
+                    )
+
+                    if (!splashDone) {
+                        LaunchSplashOverlay(onFinished = { splashDone = true })
                     }
-                )
+                }
             }
         }
     }

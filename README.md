@@ -8,6 +8,27 @@ and a home screen icon that changes with the theme.
 It works offline, it needs no permissions, and it is small on purpose. The whole
 calculator is about 900 lines of Kotlin, and it is meant to be read.
 
+## What is new in 8.1
+
+The launch animation, and the mark it lands on.
+
+- On a cold start the app plays half a second of glitch: the RSN 007 mark cut into
+  horizontal slices, the colour channels pulled apart, grain over the whole frame,
+  and everything settling to a clean mark at 330 ms and holding until 500.
+- It plays **once per process, on a cold start only**. Coming back from the
+  background opens straight onto the calculator, and so does turning the tablet:
+  the animation is gated on the first creation of the screen, not on every
+  appearance.
+- It costs its own 500 ms and nothing else. It is drawn over the calculator in the
+  same frame rather than in front of it, so the screen underneath is already laid
+  out and drawn while the animation plays.
+- It is skipped entirely when the phone's animations are switched off in
+  accessibility settings.
+- The mark itself is the artwork the user approved, as a vector drawable
+  (`res/drawable/ic_rsn007.xml`), so it is sharp at any size and needs no font.
+- `store/upload-key.md` is new: the exact steps to make the upload key in Android
+  Studio and what to store where, for the Play App Signing route.
+
 ## What is new in 8.0
 
 Landscape has its own layout now, the one Anton drew.
