@@ -24,6 +24,7 @@ import androidx.core.view.WindowCompat
 import com.nastybaster.pocketcalc.ui.CalcScreen
 import com.nastybaster.pocketcalc.ui.CalcTheme
 import com.nastybaster.pocketcalc.ui.PocketCalcTheme
+import com.nastybaster.pocketcalc.ui.SoundStore
 import com.nastybaster.pocketcalc.ui.ThemeStore
 import com.nastybaster.pocketcalc.ui.launch.LaunchSplash
 import com.nastybaster.pocketcalc.ui.launch.LaunchSplashOverlay
@@ -60,8 +61,10 @@ class MainActivity : ComponentActivity() {
 
     private val state = mutableStateOf(CalcState())
     private val theme = mutableStateOf(CalcTheme.AMBER)
+    private val soundOn = mutableStateOf(true)
 
     private lateinit var themeStore: ThemeStore
+    private lateinit var soundStore: SoundStore
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -72,6 +75,8 @@ class MainActivity : ComponentActivity() {
 
         themeStore = ThemeStore(this)
         theme.value = themeStore.load()
+        soundStore = SoundStore(this)
+        soundOn.value = soundStore.load()
         applyTaskDescription(theme.value)
 
         // Decided here, before anything is drawn: the launch animation plays on
@@ -108,6 +113,12 @@ class MainActivity : ComponentActivity() {
                         state = state.value,
                         theme = current,
                         onAction = { action -> state.value = state.value.reduce(action) },
+                        soundOn = soundOn.value,
+                        onToggleSound = {
+                            val next = !soundOn.value
+                            soundOn.value = next
+                            soundStore.save(next)
+                        },
                         onCycleTheme = {
                             val next = current.next()
                             theme.value = next
@@ -123,7 +134,10 @@ class MainActivity : ComponentActivity() {
                     )
 
                     if (!splashDone) {
-                        LaunchSplashOverlay(onFinished = { splashDone = true })
+                        LaunchSplashOverlay(
+                            onFinished = { splashDone = true },
+                            soundEnabled = soundOn.value
+                        )
                     }
                 }
             }

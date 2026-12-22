@@ -47,7 +47,7 @@ internal fun PrivacyButton(
         fontSize = 18.sp,
         fontWeight = FontWeight.Medium,
         modifier = modifier
-            .size(48.dp)
+            .size(44.dp)
             .clip(CircleShape)
             .clickable {
                 val url = context.getString(R.string.privacy_url)

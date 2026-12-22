@@ -8,6 +8,23 @@ and a home screen icon that changes with the theme.
 It works offline, it needs no permissions, and it is small on purpose. The whole
 calculator is about 900 lines of Kotlin, and it is meant to be read.
 
+## What is new in 8.8
+
+The launch has a sound.
+
+- The glitch clip the user supplied, shipped as Ogg Vorbis (19 KB instead of the
+  190 KB PCM WAV) in `res/raw/splash_glitch.ogg`, played through a SoundPool that
+  is decoded in the trampoline before the calculator draws, so the first play has
+  no decoder to start.
+- It starts at the same moment as frame 0, which is the moment the window
+  background is replaced by the animation. Media volume, sonification content
+  type, and no audio focus request: it mixes over music instead of ducking it.
+- On silent it does not play. On vibrate it does.
+- A speaker switch in the header, next to the privacy button, turns it off and on
+  and remembers the choice. On by default.
+- Cold start only, on the same gate as the animation: never on a return from the
+  background, never on a rotation.
+
 ## What is new in 8.7
 
 The still mark is the clean one, by his call.

@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import com.nastybaster.pocketcalc.SplashSound
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -86,10 +87,19 @@ object LaunchSplash {
  * its own 500 milliseconds and not a millisecond more.
  */
 @Composable
-fun LaunchSplashOverlay(onFinished: () -> Unit, modifier: Modifier = Modifier) {
+fun LaunchSplashOverlay(
+    onFinished: () -> Unit,
+    soundEnabled: Boolean = false,
+    modifier: Modifier = Modifier
+) {
     var tMs by remember { mutableIntStateOf(0) }
+    val context = LocalContext.current
 
     LaunchedEffect(Unit) {
+        // The sound starts here, which is the same moment frame 0 is drawn: the
+        // window background is replaced by the first animated frame and the clip
+        // begins on the same beat.
+        SplashSound.play(context, soundEnabled)
         var startNanos = -1L
         while (true) {
             val now = withFrameNanos { it }

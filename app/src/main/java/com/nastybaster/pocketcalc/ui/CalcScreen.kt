@@ -106,7 +106,9 @@ fun CalcScreen(
     theme: CalcTheme,
     onAction: (CalcAction) -> Unit,
     onCycleTheme: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    soundOn: Boolean = true,
+    onToggleSound: () -> Unit = {}
 ) {
     val palette = theme.palette
     val armed = Display.armedOperator(state)
@@ -143,6 +145,8 @@ fun CalcScreen(
                 // rather than the phone's padding stretched over a 1280dp screen.
                 val outer = (minOf(maxWidth, maxHeight) * 0.045f).coerceIn(14.dp, 40.dp)
                 RailsLayout(
+                    soundOn = soundOn,
+                    onToggleSound = onToggleSound,
                     state = state,
                     metrics = Metrics.of(minOf(maxWidth.value / 800f, maxHeight.value / 400f)),
                     outer = outer,
@@ -199,7 +203,7 @@ fun CalcScreen(
                     Modifier.fillMaxWidth().weight(1.9f)
                 }
 
-                Header(palette, metrics, onCycleTheme)
+                Header(palette, metrics, onCycleTheme, soundOn, onToggleSound)
 
                 DisplayPanel(state = state, metrics = metrics, modifier = displayModifier)
 
@@ -255,7 +259,13 @@ internal data class Metrics(
  * theme; the choice is saved, so the app opens in it next time.
  */
 @Composable
-internal fun Header(palette: CalcPalette, metrics: Metrics, onCycleTheme: () -> Unit) {
+internal fun Header(
+    palette: CalcPalette,
+    metrics: Metrics,
+    onCycleTheme: () -> Unit,
+    soundOn: Boolean = true,
+    onToggleSound: () -> Unit = {}
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -265,11 +275,14 @@ internal fun Header(palette: CalcPalette, metrics: Metrics, onCycleTheme: () -> 
         Text(
             text = "POCKET CALCULATOR",
             color = palette.inkDim,
-            fontSize = metrics.sp(12.5f),
+            fontSize = metrics.sp(12f),
             fontWeight = FontWeight.Medium,
-            letterSpacing = 0.14.em
+            letterSpacing = 0.09.em,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
         )
-        Spacer(Modifier.weight(1f))
+        SoundButton(palette, soundOn, onToggleSound)
         PrivacyButton(palette)
         ThemeButton(palette, metrics, onCycleTheme)
     }
@@ -320,7 +333,9 @@ internal fun ThemeButton(palette: CalcPalette, metrics: Metrics, onCycleTheme: (
             color = palette.inkDim,
             fontSize = metrics.sp(10.5f),
             fontWeight = FontWeight.Medium,
-            letterSpacing = 0.12.em
+            letterSpacing = 0.12.em,
+            maxLines = 1,
+            softWrap = false
         )
     }
 }
@@ -610,7 +625,9 @@ private fun RailsLayout(
     metrics: Metrics,
     outer: Dp,
     onAction: (CalcAction) -> Unit,
-    onCycleTheme: () -> Unit
+    onCycleTheme: () -> Unit,
+    soundOn: Boolean,
+    onToggleSound: () -> Unit
 ) {
     val palette = LocalCalcPalette.current
     val armed = Display.armedOperator(state)
@@ -651,7 +668,10 @@ private fun RailsLayout(
                     metrics = metrics,
                     modifier = Modifier.fillMaxSize()
                 )
-                PrivacyButton(palette, Modifier.align(Alignment.TopStart))
+                Row(modifier = Modifier.align(Alignment.TopStart)) {
+                    PrivacyButton(palette)
+                    SoundButton(palette, soundOn, onToggleSound)
+                }
             }
             Spacer(Modifier.height(metrics.dp(10f)))
             Row(
