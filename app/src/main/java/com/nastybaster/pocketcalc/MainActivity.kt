@@ -4,6 +4,7 @@ import android.app.ActivityManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.ColorDrawable
+import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
@@ -18,6 +19,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
 import androidx.core.content.ContextCompat
@@ -26,7 +28,8 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.nastybaster.pocketcalc.ui.CalcScreen
 import com.nastybaster.pocketcalc.ui.CalcTheme
-import com.nastybaster.pocketcalc.ui.darkSystemBarIcons
+import com.nastybaster.pocketcalc.ui.darkNavigationBarIcons
+import com.nastybaster.pocketcalc.ui.darkStatusBarIcons
 import com.nastybaster.pocketcalc.ui.FullScreenStore
 import com.nastybaster.pocketcalc.ui.LocalSoundMode
 import com.nastybaster.pocketcalc.ui.PocketCalcTheme
@@ -34,6 +37,7 @@ import com.nastybaster.pocketcalc.ui.SoundStore
 import com.nastybaster.pocketcalc.ui.ThemeStore
 import com.nastybaster.pocketcalc.ui.launch.LaunchSplash
 import com.nastybaster.pocketcalc.ui.launch.LaunchSplashOverlay
+import com.nastybaster.pocketcalc.ui.launch.SplashFrames
 
 /**
  * The only screen in the app.
@@ -120,10 +124,31 @@ class MainActivity : ComponentActivity() {
 
             LaunchedEffect(current, menuOpen.value) {
                 val controller = WindowCompat.getInsetsController(window, view)
-                val darkIcons = darkSystemBarIcons(current, menuOpen.value)
-                controller.isAppearanceLightStatusBars = darkIcons
-                controller.isAppearanceLightNavigationBars = darkIcons
+                controller.isAppearanceLightStatusBars =
+                    darkStatusBarIcons(current, menuOpen.value)
+                controller.isAppearanceLightNavigationBars =
+                    darkNavigationBarIcons(current, menuOpen.value)
                 window.setBackgroundDrawable(ColorDrawable(current.palette.paper.toArgb()))
+                // The navigation bar keeps an opaque background of its own, the same
+                // colour as the page it sits under. Left transparent it took on
+                // whatever the app drew behind it, which on the device read as the bar
+                // having lost its background - and the navigation buttons, drawn
+                // against that, were the colour of the app rather than of a bar.
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    window.isNavigationBarContrastEnforced = true
+                }
+                // The bar is painted the colour of whatever sits directly above it, so
+                // it reads as part of the same surface: the menu's background while the
+                // menu is open, the page's paper otherwise.
+                val barColour = if (menuOpen.value) {
+                    Color(SplashFrames.Background)
+                } else {
+                    current.palette.paper
+                }
+                if (Build.VERSION.SDK_INT < 35) {
+                    @Suppress("DEPRECATION")
+                    window.navigationBarColor = barColour.toArgb()
+                }
             }
 
             // The launch animation is drawn over the calculator, in the same

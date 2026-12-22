@@ -18,5 +18,29 @@ package com.nastybaster.pocketcalc.ui
  * [CalcThemeTest] walks every theme through both states, so a sixth theme cannot
  * arrive without this being decided for it.
  */
-fun darkSystemBarIcons(theme: CalcTheme, menuOpen: Boolean): Boolean =
+/**
+ * Whether the status bar icons have to be drawn dark.
+ *
+ * The bars are transparent, so the answer comes from what the window paints behind
+ * them, and the two bars do not have the same thing behind them.
+ *
+ * The status bar sits over the top of the window, and with the menu open that is the
+ * menu's own background - dark in all five themes - so the icons have to be the light
+ * ones. With the menu closed it sits over the page, and only Paper is a light page.
+ */
+fun darkStatusBarIcons(theme: CalcTheme, menuOpen: Boolean): Boolean =
+    !menuOpen && theme.palette.isLight
+
+/**
+ * Whether the navigation bar icons have to be drawn dark.
+ *
+ * The navigation bar is opaque now, and it is painted with whatever sits above it:
+ * the menu's own background while the menu is open (dark in all five themes), the
+ * page's paper otherwise. So the icons follow the same rule as the status bar's, and
+ * only Paper's page is light.
+ *
+ * [CalcThemeTest] walks every theme through both states, so a sixth theme cannot
+ * arrive without this being decided for it.
+ */
+fun darkNavigationBarIcons(theme: CalcTheme, menuOpen: Boolean): Boolean =
     !menuOpen && theme.palette.isLight

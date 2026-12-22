@@ -98,6 +98,16 @@ fun MenuOverlay(
     modifier: Modifier = Modifier,
     headerTop: androidx.compose.ui.unit.Dp = 24.dp,
     contentPadding: androidx.compose.ui.unit.Dp = 26.dp,
+    /**
+     * The height of the navigation bar, which the page's content keeps clear of.
+     *
+     * The page's background still covers the whole window - the menu is one surface,
+     * and a strip of calculator under it at the bottom looked like a mistake - but
+     * nothing the page says may sit in the band the navigation buttons live in. On
+     * the device the last row ran under those buttons: the button's text showed the
+     * navigation glyphs through it, and the version label sat inside the bar.
+     */
+    bottomInset: androidx.compose.ui.unit.Dp = 0.dp,
     initialTimeMs: Int = 0
 ) {
     val context = LocalContext.current
@@ -128,7 +138,10 @@ fun MenuOverlay(
     // Back closes the menu, which is what a full-screen overlay should do. Guarded
     // because a render harness composes this without an activity behind it.
     if (LocalOnBackPressedDispatcherOwner.current != null) {
-        BackHandler(enabled = !closing) { closing = true }
+        // Enabled for the whole time the page is up, including the half second it
+        // takes to leave: a second press during the closing animation used to fall
+        // through to the activity and close the app behind the menu.
+        BackHandler { if (!closing) closing = true }
     }
 
     val decay = glitchDecay(tMs)
@@ -152,6 +165,7 @@ fun MenuOverlay(
                     .fillMaxSize()
                     .then(if (tall) Modifier else Modifier.verticalScroll(rememberScrollState()))
                     .padding(horizontal = contentPadding)
+                    .padding(bottom = bottomInset)
             ) {
             GlitchRow(index = 0, tMs = tMs) {
                 // Top aligned, not centred: the crest is taller than the 44 dp control,

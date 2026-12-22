@@ -1,7 +1,8 @@
 package com.nastybaster.pocketcalc
 
 import com.nastybaster.pocketcalc.ui.CalcTheme
-import com.nastybaster.pocketcalc.ui.darkSystemBarIcons
+import com.nastybaster.pocketcalc.ui.darkNavigationBarIcons
+import com.nastybaster.pocketcalc.ui.darkStatusBarIcons
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -56,25 +57,34 @@ class CalcThemeTest {
     }
 
     /**
-     * Every theme, both states of the screen. The bars sit over the menu's dark
-     * background whenever the menu is open, whatever the theme; on the calculator
-     * page they sit over the theme's own paper.
+     * Every theme, both states of the screen. Both bars sit over the menu while it is
+     * open - the menu covers the window, and the navigation bar is painted its colour -
+     * and over the page when it is not. Only Paper's page is light.
      */
     @Test
     fun theBarIconsFollowWhatIsBehindThem() {
         for (theme in CalcTheme.entries) {
             assertFalse(
                 "${theme.name}: the menu is dark in every theme",
-                darkSystemBarIcons(theme, menuOpen = true)
+                darkStatusBarIcons(theme, menuOpen = true)
             )
             assertEquals(
-                "${theme.name}: the page is the theme's paper",
+                "${theme.name}: with the menu closed the status bar sits over the page",
                 theme.palette.isLight,
-                darkSystemBarIcons(theme, menuOpen = false)
+                darkStatusBarIcons(theme, menuOpen = false)
+            )
+            assertFalse(
+                "${theme.name}: the bar is the menu's background while the menu is open",
+                darkNavigationBarIcons(theme, menuOpen = true)
+            )
+            assertEquals(
+                "${theme.name}: with the menu closed the bar sits over the page",
+                theme.palette.isLight,
+                darkNavigationBarIcons(theme, menuOpen = false)
             )
         }
         // Named, so a future change to the palettes shows up as this failing:
-        assertTrue(darkSystemBarIcons(CalcTheme.PAPER, menuOpen = false))
-        assertFalse(darkSystemBarIcons(CalcTheme.AMBER, menuOpen = false))
+        assertTrue(darkNavigationBarIcons(CalcTheme.PAPER, menuOpen = false))
+        assertFalse(darkNavigationBarIcons(CalcTheme.AMBER, menuOpen = false))
     }
 }

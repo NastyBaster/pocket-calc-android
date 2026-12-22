@@ -8,6 +8,26 @@ and a home screen icon that changes with the theme.
 It works offline, the only thing it asks the phone for is vibration, and it is small on purpose. The whole
 calculator is about 900 lines of Kotlin, and it is meant to be read.
 
+## What is new in 8.19
+
+The menu keeps clear of the navigation bar, and the bar is a bar again.
+
+- 8.18 moved the menu into the window's own box so its header could sit up in the
+  notch. The top came right and the bottom went wrong: the page's last row - the
+  privacy button and the version label - ran into the band the navigation buttons
+  live in, and the bar itself had no background of its own, so it took on whatever
+  the app drew behind it. The page's content now keeps the navigation bar's height
+  clear of the bottom, and the bar is painted opaquely with the colour of whatever
+  sits above it: the menu's background while the menu is open, the page's paper
+  otherwise. Measured in the render, the lowest thing the page draws ends 9 dp above
+  the bar.
+- The navigation bar's icons follow the same rule as the status bar's, worked out from
+  what is behind the bar rather than from the accent colour, and checked for all five
+  themes in both states.
+- Back while the menu is closing no longer reaches the activity. The handler used to
+  switch itself off for the half second the page takes to leave, so a second press
+  went through to the app behind it.
+
 ## What is new in 8.18
 
 The menu covers the whole window, and the two marks measure the same.

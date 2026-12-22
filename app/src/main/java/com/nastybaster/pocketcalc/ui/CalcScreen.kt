@@ -139,6 +139,9 @@ fun CalcScreen(
     val view = LocalView.current
     val notch = WindowInsets.displayCutout.getTop(density)
     val bar = WindowInsets.statusBars.getTop(density)
+    // The navigation bar is never hidden, so the menu's content has to stay above it
+    // even though the menu's own background runs to the bottom of the window.
+    val navBar = with(density) { WindowInsets.safeDrawing.getBottom(density).toDp() }
 
     // Where the camera is decides whether the page may run up into the cutout.
     //
@@ -177,6 +180,7 @@ fun CalcScreen(
             onClosed = onCloseMenu,
             headerTop = headerTop,
             contentPadding = headerPadding,
+            bottomInset = navBar,
             initialTimeMs = menuInitialTimeMs
         )
     }
