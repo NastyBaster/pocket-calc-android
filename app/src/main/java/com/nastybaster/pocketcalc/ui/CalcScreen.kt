@@ -38,6 +38,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -96,6 +98,16 @@ private val MaxWideWidth = 900.dp
 private const val DisplayShare = 0.26f
 
 /**
+ * Whether the page's own controls answer touches.
+ *
+ * False while the menu is over the page. The menu covers the window, so nothing on the
+ * page can be seen, and nothing on the page may be felt either: a tap on the menu's
+ * empty body used to reach the keypad behind it and type a number. The menu stops
+ * touches at its own surface as well; this is the second lock on the same door.
+ */
+val LocalPageInputEnabled = compositionLocalOf { true }
+
+/**
  * The calculator screen.
  *
  * It is "dumb" on purpose: it draws whatever [state] says and reports button
@@ -116,6 +128,7 @@ private const val DisplayShare = 0.26f
  * of the height, so on a tablet the extra room goes to the keys instead of to
  * empty space above the number.
  */
+
 @Composable
 fun CalcScreen(
     state: CalcState,
@@ -221,6 +234,7 @@ fun CalcScreen(
             ),
         contentAlignment = Alignment.TopCenter
     ) {
+        CompositionLocalProvider(LocalPageInputEnabled provides !menuOpen) {
         BoxWithConstraints(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.TopCenter
@@ -309,6 +323,7 @@ fun CalcScreen(
             }
             menuHeaderTop.value = topInset + metrics.dp(8f).coerceIn(8.dp, 20.dp) + 4.dp
             menuPadding.value = metrics.dp(12f).coerceIn(14.dp, 32.dp)
+        }
         }
     }
 
@@ -660,6 +675,7 @@ internal fun Key(
             .border(1.dp, edge, shape)
             .then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier)
             .clickable(
+                enabled = LocalPageInputEnabled.current,
                 interactionSource = interaction,
                 indication = null,
                 onClick = onClick

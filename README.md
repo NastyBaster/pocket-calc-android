@@ -8,6 +8,29 @@ and a home screen icon that changes with the theme.
 It works offline, the only thing it asks the phone for is vibration, and it is small on purpose. The whole
 calculator is about 900 lines of Kotlin, and it is meant to be read.
 
+## What is new in 8.20
+
+The menu takes the theme, the page stops typing behind it, and the app stops vanishing
+from the app switcher.
+
+- The menu is drawn from the active theme's own palette now, not from one fixed dark
+  one: the page's paper is its surface, the page's ink its text, the page's dim its
+  secondary text, the page's accent its switch and its selected marks. Paper gets a
+  cream menu with dark text; the four dark themes stay dark. The crest is a white
+  drawing, so it is tinted with the theme's ink.
+- A tap anywhere on the menu - the gaps between the rows, the space around the crest,
+  the body below the last row - stops at the menu. It used to fall through to the
+  keypad behind it and type a number. Two locks: the page consumes every touch at its
+  own surface, and the keys are not clickable while the menu is open.
+- The launcher icon is no longer written on the launch path. Switching an
+  activity-alias off is known to take a window down on ColorOS, and doing it in the
+  half second where our task is being created is the best explanation for the app
+  disappearing from the app switcher once, soon after an install. The write still
+  happens, one screen later, in MainActivity on the way out.
+- The trampoline no longer finishes inside onCreate. It finishes in onStop, once the
+  calculator is on screen, so the task is never momentarily empty - which is the other
+  way an app leaves the app switcher. TrampolineState is the rule, and it is tested.
+
 ## What is new in 8.19
 
 The menu keeps clear of the navigation bar, and the bar is a bar again.

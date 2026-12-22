@@ -3,7 +3,6 @@ package com.nastybaster.pocketcalc
 import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
-import com.nastybaster.pocketcalc.ui.ThemeStore
 
 /**
  * What the five launcher entries actually run.
@@ -36,16 +35,16 @@ class TrampolineActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // The safety net for the icon. Normally the theme button's change was
-        // written when the user last left the app. If the process died before
-        // that could happen (force stop, a crash, the phone rebooting mid-switch),
-        // the saved theme and the enabled alias disagree, and this is the one
-        // moment where it can be put right with nothing of ours on screen: this
-        // window is transparent and finishes in the next few lines.
+        // The icon is NOT switched here any more.
         //
-        // On the normal path this writes nothing at all: LauncherIcon.plan()
-        // returns an empty list when the icon already matches.
-        LauncherIcon.apply(this, ThemeStore(this).load())
+        // It used to be, as the safety net for a saved theme and an enabled alias
+        // that had drifted apart. But this is the half second in which a task of ours
+        // is being created, and switching an alias off is the one thing known to take
+        // a window - and, on ColorOS, the task with it - down. The net is still there,
+        // one screen later: MainActivity writes the icon on the way out, in
+        // onUserLeaveHint and in onStop when it is finishing. The cost of moving it is
+        // that a fresh install shows the default icon until the app is first left,
+        // which is a picture, not a lost task.
 
         // Decode the launch sound now rather than when it is played. This window is
         // up for a few hundred milliseconds before the calculator draws, which is
@@ -62,12 +61,34 @@ class TrampolineActivity : Activity() {
         val intent = Intent(this, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         startActivity(intent)
+        state.calculatorStarted()
 
-        finish()
+        // Not finished here. Finishing inside onCreate leaves the task with no
+        // activities for as long as it takes the new record to land, and a task with
+        // no activities is removed from the app switcher. On a cold first launch that
+        // window is at its widest, which is when he saw the app disappear from the
+        // list. The trampoline finishes in onStop instead, once the calculator is on
+        // screen and this window is behind it.
 
         // Nothing to animate: this activity is invisible, and the calculator
         // should appear the way it always has, not sliding in over a blank frame.
         @Suppress("DEPRECATION")
         overridePendingTransition(0, 0)
     }
+
+    /**
+     * The trampoline leaves once the calculator has taken over, and only once.
+     *
+     * onStop is the first moment the calculator is really on screen: the new activity
+     * has been resumed and this one is behind it. [TrampolineState] is the rule rather
+     * than two bare flags because a second onStop must not finish an activity that has
+     * already gone.
+     */
+    override fun onStop() {
+        super.onStop()
+        if (!state.shouldFinish(stopped = true)) return
+        finish()
+    }
+
+    private val state = TrampolineState()
 }

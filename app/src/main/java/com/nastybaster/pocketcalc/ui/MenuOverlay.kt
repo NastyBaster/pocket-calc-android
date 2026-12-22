@@ -31,6 +31,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -46,7 +48,10 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -62,7 +67,6 @@ import androidx.compose.ui.unit.sp
 import com.nastybaster.pocketcalc.KeyFeedback
 import com.nastybaster.pocketcalc.R
 import com.nastybaster.pocketcalc.SoundMode
-import com.nastybaster.pocketcalc.ui.launch.SplashFrames
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -86,6 +90,42 @@ import kotlin.math.roundToInt
  * the timing come from the launch renderer; they are applied to the page instead of to
  * the mark.
  */
+/**
+ * The menu's own colours, taken from the active theme.
+ *
+ * The menu used to be one fixed dark palette whatever the theme was, which made it the
+ * only dark thing in a light app. It is drawn from the theme now, the same palette the
+ * page uses: the page's paper is its surface, the page's ink its text, the page's dim
+ * its secondary text, the page's accent its switch and its selected marks. Paper gets a
+ * cream menu with dark text; the four dark themes stay dark.
+ */
+private data class MenuInk(
+    val surface: Color,
+    val ink: Color,
+    val dim: Color,
+    val accent: Color,
+    val accentInk: Color
+) {
+    /** A border or a hairline: the text colour, faint. */
+    fun line(alpha: Float): Color = ink.copy(alpha = alpha)
+
+    /** A selected row's wash: the text colour, fainter still. */
+    fun wash(alpha: Float): Color = ink.copy(alpha = alpha)
+}
+
+private fun menuInk(theme: CalcTheme): MenuInk {
+    val p = theme.palette
+    return MenuInk(
+        surface = p.paper,
+        ink = p.ink,
+        dim = p.inkDim,
+        accent = p.accent,
+        accentInk = p.accentInk
+    )
+}
+
+private val LocalMenuInk = staticCompositionLocalOf { menuInk(CalcTheme.AMBER) }
+
 @Composable
 fun MenuOverlay(
     theme: CalcTheme,
@@ -146,12 +186,28 @@ fun MenuOverlay(
 
     val decay = glitchDecay(tMs)
     val alpha = 0.35f + 0.65f * (1f - decay)
+    val m = menuInk(theme)
 
+    CompositionLocalProvider(LocalMenuInk provides m) {
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(SplashFrames.Background))
-            .drawBehind { interference(decay) }
+            .background(m.surface)
+            .drawBehind { interference(decay, m.ink) }
+            // The page is a surface, not a picture of one: a touch anywhere on it -
+            // the gaps between the rows, the space around the crest, the body below
+            // the last row - is a touch on the menu and stops here. Without this the
+            // empty parts of the page were transparent to touch and the calculator's
+            // keys typed numbers behind the open menu. Consumed in the main pass, so
+            // the controls on the page have already had their turn at the event.
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Main)
+                        event.changes.forEach { it.consume() }
+                    }
+                }
+            }
     ) {
         // On a tall window the sections are spread over the whole height, because a
         // page with four rows at the top and a band of nothing underneath looks
@@ -182,12 +238,32 @@ fun MenuOverlay(
                         painter = painterResource(R.drawable.splash_hold),
                         contentDescription = null,
                         contentScale = ContentScale.Fit,
+                        // The crest is a picture of the splash's last frame: an opaque
+                        // dark plate with the mark on it, not a white drawing on
+                        // transparency, so a tint would turn it into a solid block. On a
+                        // light page it is inverted instead - the plate becomes the
+                        // page's colour and the mark becomes the page's ink - and on the
+                        // dark themes it is left exactly as it is.
+                        colorFilter = if (theme.palette.isLight) {
+                            ColorFilter.colorMatrix(
+                                ColorMatrix(
+                                    floatArrayOf(
+                                        -1f, 0f, 0f, 0f, 255f,
+                                        0f, -1f, 0f, 0f, 255f,
+                                        0f, 0f, -1f, 0f, 255f,
+                                        0f, 0f, 0f, 1f, 0f
+                                    )
+                                )
+                            )
+                        } else {
+                            null
+                        },
                         modifier = Modifier.height(56.dp)
                     )
                     Spacer(Modifier.width(12.dp))
                     Text(
                         text = "MENU",
-                        color = Ink.copy(alpha = alpha),
+                        color = m.ink.copy(alpha = alpha),
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Medium,
                         letterSpacing = 3.sp,
@@ -199,7 +275,7 @@ fun MenuOverlay(
                     // pen-skip bars fold into the pen-skip close as the page arrives,
                     // and unfold as it leaves.
                     MenuMorphButton(
-                        ink = Ink.copy(alpha = alpha),
+                        ink = m.ink.copy(alpha = alpha),
                         morph = (tMs / 180f).coerceIn(0f, 1f),
                         onClick = { closing = true }
                     )
@@ -270,7 +346,7 @@ fun MenuOverlay(
                         text = "Collects nothing, asks the phone for vibration only, and " +
                             "works offline. The privacy policy is one page and says the " +
                             "same thing in more words.",
-                        color = Dim.copy(alpha = alpha),
+                        color = m.dim.copy(alpha = alpha),
                         fontSize = 13.sp,
                         lineHeight = 19.sp
                     )
@@ -278,12 +354,12 @@ fun MenuOverlay(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = "Open the privacy policy",
-                            color = Ink.copy(alpha = alpha),
+                            color = m.ink.copy(alpha = alpha),
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(10.dp))
-                                .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(10.dp))
+                                .border(1.dp, m.line(0.18f), RoundedCornerShape(10.dp))
                                 .pointerInput(privacyUrl) {
                                     detectTapGestures {
                                         runCatching {
@@ -298,7 +374,7 @@ fun MenuOverlay(
                         Spacer(Modifier.width(12.dp))
                         Text(
                             text = "v${versionName(context)}",
-                            color = Dim.copy(alpha = alpha),
+                            color = m.dim.copy(alpha = alpha),
                             fontSize = 11.sp,
                             modifier = Modifier.weight(1f),
                             textAlign = TextAlign.End
@@ -311,6 +387,7 @@ fun MenuOverlay(
             }
         }
     }
+    }
 }
 
 @Composable
@@ -321,10 +398,11 @@ private fun ThemeSwatch(
     modifier: Modifier,
     onPick: () -> Unit
 ) {
+    val m = LocalMenuInk.current
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
-            .background(if (selected) Color.White.copy(alpha = 0.06f) else Color.Transparent)
+            .background(if (selected) m.wash(0.06f) else Color.Transparent)
             .pointerInput(theme) { detectTapGestures { onPick() } }
             .semantics { contentDescription = "Theme ${theme.name}" }
             .padding(vertical = 12.dp),
@@ -335,7 +413,7 @@ private fun ThemeSwatch(
                 Box(
                     Modifier
                         .size(40.dp)
-                        .border(1.dp, Color.White.copy(alpha = 0.55f * alpha), CircleShape)
+                        .border(1.dp, m.line(0.55f * alpha), CircleShape)
                 )
             }
             Box(Modifier.size(26.dp).background(theme.palette.accent, CircleShape))
@@ -343,7 +421,7 @@ private fun ThemeSwatch(
         Spacer(Modifier.height(8.dp))
         Text(
             text = theme.name.lowercase().replaceFirstChar { it.uppercase() },
-            color = (if (selected) Ink else Dim).copy(alpha = alpha),
+            color = (if (selected) m.ink else m.dim).copy(alpha = alpha),
             fontSize = 11.sp,
             maxLines = 1,
             textAlign = TextAlign.Center
@@ -360,13 +438,14 @@ private fun SoundOption(
     onPick: () -> Unit,
     onLongPress: () -> Unit
 ) {
+    val m = LocalMenuInk.current
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
-            .background(if (selected) Color.White.copy(alpha = 0.06f) else Color.Transparent)
+            .background(if (selected) m.wash(0.06f) else Color.Transparent)
             .then(
                 if (selected) {
-                    Modifier.border(1.dp, Color.White.copy(alpha = 0.20f * alpha), RoundedCornerShape(14.dp))
+                    Modifier.border(1.dp, m.line(0.20f * alpha), RoundedCornerShape(14.dp))
                 } else {
                     Modifier
                 }
@@ -380,13 +459,13 @@ private fun SoundOption(
     ) {
         SoundGlyph(
             mode = mode,
-            ink = (if (selected) Ink else Dim).copy(alpha = alpha),
+            ink = (if (selected) m.ink else m.dim).copy(alpha = alpha),
             modifier = Modifier.size(28.dp)
         )
         Spacer(Modifier.height(8.dp))
         Text(
             text = mode.label,
-            color = (if (selected) Ink else Dim).copy(alpha = alpha),
+            color = (if (selected) m.ink else m.dim).copy(alpha = alpha),
             fontSize = 11.sp,
             maxLines = 1
         )
@@ -395,23 +474,24 @@ private fun SoundOption(
 
 @Composable
 private fun FullScreenRow(on: Boolean, alpha: Float, onToggle: () -> Unit) {
+    val m = LocalMenuInk.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .background(Color.White.copy(alpha = 0.05f))
+            .background(m.wash(0.05f))
             .pointerInput(on) { detectTapGestures { onToggle() } }
             .semantics { contentDescription = "Full screen, ${if (on) "on" else "off"}" }
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        FullScreenGlyph(ink = Ink.copy(alpha = alpha), modifier = Modifier.size(24.dp))
+        FullScreenGlyph(ink = m.ink.copy(alpha = alpha), modifier = Modifier.size(24.dp))
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(text = "Full screen", color = Ink.copy(alpha = alpha), fontSize = 15.sp)
+            Text(text = "Full screen", color = m.ink.copy(alpha = alpha), fontSize = 15.sp)
             Text(
                 text = "Hides the status bar. The navigation buttons stay.",
-                color = Dim.copy(alpha = alpha),
+                color = m.dim.copy(alpha = alpha),
                 fontSize = 11.sp
             )
         }
@@ -438,7 +518,7 @@ private fun ColumnScope.PageGap(weight: Float, tall: Boolean) {
 private fun SectionLabel(text: String, alpha: Float) {
     Text(
         text = text,
-        color = Dim.copy(alpha = alpha),
+        color = LocalMenuInk.current.dim.copy(alpha = alpha),
         fontSize = 11.sp,
         fontWeight = FontWeight.Medium,
         letterSpacing = 2.sp,
@@ -460,15 +540,16 @@ private fun GlitchRow(
 
 @Composable
 private fun Switch(on: Boolean, alpha: Float) {
+    val m = LocalMenuInk.current
     Canvas(Modifier.size(width = 38.dp, height = 22.dp)) {
         val r = size.height / 2f
         drawRoundRect(
-            color = if (on) Accent.copy(alpha = alpha) else Color.White.copy(alpha = 0.16f * alpha),
+            color = if (on) m.accent.copy(alpha = alpha) else m.line(0.16f * alpha),
             cornerRadius = CornerRadius(r)
         )
         val knob = r * 0.78f
         drawCircle(
-            color = if (on) Color(0xFF111114) else Color.White.copy(alpha = 0.75f * alpha),
+            color = if (on) m.accentInk else m.line(0.75f * alpha),
             radius = knob,
             center = Offset(if (on) size.width - r else r, r)
         )
@@ -477,6 +558,7 @@ private fun Switch(on: Boolean, alpha: Float) {
 
 @Composable
 private fun CloseButton(alpha: Float, onClick: () -> Unit) {
+    val ink = LocalMenuInk.current.ink.copy(alpha = alpha)
     Canvas(
         Modifier
             .size(44.dp)
@@ -487,13 +569,13 @@ private fun CloseButton(alpha: Float, onClick: () -> Unit) {
         val stroke = size.width * 0.06f
         val inset = size.width * 0.32f
         drawLine(
-            color = Ink.copy(alpha = alpha),
+            color = ink,
             start = Offset(inset, inset),
             end = Offset(size.width - inset, size.height - inset),
             strokeWidth = stroke
         )
         drawLine(
-            color = Ink.copy(alpha = alpha),
+            color = ink,
             start = Offset(size.width - inset, inset),
             end = Offset(inset, size.height - inset),
             strokeWidth = stroke
@@ -531,11 +613,11 @@ private fun versionName(context: android.content.Context): String = runCatching 
     context.packageManager.getPackageInfo(context.packageName, 0).versionName
 }.getOrNull() ?: ""
 
-private fun DrawScope.interference(decay: Float) {
+private fun DrawScope.interference(decay: Float, ink: Color) {
     if (decay <= 0.001f) return
     for (i in 0 until TEARS) {
         drawRect(
-            color = Color.White.copy(alpha = 0.30f * decay * tearBias(i)),
+            color = ink.copy(alpha = 0.30f * decay * tearBias(i)),
             topLeft = Offset(0f, size.height * tearRow(i)),
             size = Size(size.width, if (i % 3 == 0) 2f else 1f)
         )
@@ -543,7 +625,7 @@ private fun DrawScope.interference(decay: Float) {
     var y = 0f
     while (y < size.height) {
         drawRect(
-            color = Color.White.copy(alpha = 0.035f * decay),
+            color = ink.copy(alpha = 0.035f * decay),
             topLeft = Offset(0f, y),
             size = Size(size.width, 1f)
         )
@@ -571,6 +653,3 @@ private fun tearRow(i: Int): Float = ((rowJitter(i + 40) + 1f) / 2f).coerceIn(0.
 
 private fun tearBias(i: Int): Float = 0.5f + ((rowJitter(i + 80) + 1f) / 2f)
 
-private val Ink = Color(0xFFE8E8EC)
-private val Dim = Color(0xFF8F8F98)
-private val Accent = Color(0xFFE8B04B)

@@ -103,18 +103,31 @@ class IconTimingTest {
     }
 
     @Test
-    fun theTrampolineFixesTheIconBeforeItStartsTheScreen() {
+    fun theTrampolineLeavesTheIconAlone() {
         val source = source("TrampolineActivity.kt")
 
-        assertEquals(
-            "the trampoline writes the icon exactly once, as the safety net",
-            1,
-            Regex("LauncherIcon\\.apply").findAll(source).count()
+        assertFalse(
+            "the trampoline must not name the launcher icon at all: switching an alias " +
+                "off while our task is being created is what can take the task down",
+            source.contains("LauncherIcon")
+        )
+    }
+
+    @Test
+    fun theTrampolineFinishesOnlyOnceItHasStopped() {
+        val source = source("TrampolineActivity.kt")
+        val stop = source.indexOf("override fun onStop")
+
+        assertTrue("the trampoline has no onStop", stop > 0)
+        assertFalse(
+            "the trampoline must not finish inside onCreate: that leaves the task " +
+                "momentarily empty, and an empty task leaves the app switcher",
+            source.substring(0, stop).contains("finish()")
         )
         assertTrue(
-            "the safety net must run before the calculator is started, while nothing " +
-                "of ours is on screen",
-            source.indexOf("LauncherIcon.apply") < source.indexOf("startActivity(")
+            "the finish belongs in onStop, behind the state machine",
+            source.substring(stop).contains("shouldFinish") &&
+                source.substring(stop).contains("finish()")
         )
     }
 

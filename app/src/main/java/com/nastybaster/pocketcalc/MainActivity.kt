@@ -28,8 +28,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.nastybaster.pocketcalc.ui.CalcScreen
 import com.nastybaster.pocketcalc.ui.CalcTheme
-import com.nastybaster.pocketcalc.ui.darkNavigationBarIcons
-import com.nastybaster.pocketcalc.ui.darkStatusBarIcons
+import com.nastybaster.pocketcalc.ui.darkSystemBarIcons
 import com.nastybaster.pocketcalc.ui.FullScreenStore
 import com.nastybaster.pocketcalc.ui.LocalSoundMode
 import com.nastybaster.pocketcalc.ui.PocketCalcTheme
@@ -37,7 +36,6 @@ import com.nastybaster.pocketcalc.ui.SoundStore
 import com.nastybaster.pocketcalc.ui.ThemeStore
 import com.nastybaster.pocketcalc.ui.launch.LaunchSplash
 import com.nastybaster.pocketcalc.ui.launch.LaunchSplashOverlay
-import com.nastybaster.pocketcalc.ui.launch.SplashFrames
 
 /**
  * The only screen in the app.
@@ -124,10 +122,8 @@ class MainActivity : ComponentActivity() {
 
             LaunchedEffect(current, menuOpen.value) {
                 val controller = WindowCompat.getInsetsController(window, view)
-                controller.isAppearanceLightStatusBars =
-                    darkStatusBarIcons(current, menuOpen.value)
-                controller.isAppearanceLightNavigationBars =
-                    darkNavigationBarIcons(current, menuOpen.value)
+                controller.isAppearanceLightStatusBars = darkSystemBarIcons(current)
+                controller.isAppearanceLightNavigationBars = darkSystemBarIcons(current)
                 window.setBackgroundDrawable(ColorDrawable(current.palette.paper.toArgb()))
                 // The navigation bar keeps an opaque background of its own, the same
                 // colour as the page it sits under. Left transparent it took on
@@ -137,17 +133,11 @@ class MainActivity : ComponentActivity() {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     window.isNavigationBarContrastEnforced = true
                 }
-                // The bar is painted the colour of whatever sits directly above it, so
-                // it reads as part of the same surface: the menu's background while the
-                // menu is open, the page's paper otherwise.
-                val barColour = if (menuOpen.value) {
-                    Color(SplashFrames.Background)
-                } else {
-                    current.palette.paper
-                }
+                // The bar is painted the colour of the surface above it. Since the menu
+                // is drawn from the theme too, that is the page's paper in every case.
                 if (Build.VERSION.SDK_INT < 35) {
                     @Suppress("DEPRECATION")
-                    window.navigationBarColor = barColour.toArgb()
+                    window.navigationBarColor = current.palette.paper.toArgb()
                 }
             }
 

@@ -17,7 +17,6 @@ import com.nastybaster.pocketcalc.SoundMode
 import com.nastybaster.pocketcalc.ui.CalcTheme
 import com.nastybaster.pocketcalc.ui.MenuOverlay
 import com.nastybaster.pocketcalc.ui.PocketCalcTheme
-import com.nastybaster.pocketcalc.ui.launch.SplashFrames
 import org.junit.Rule
 import org.junit.Test
 
@@ -83,7 +82,7 @@ class MenuBottomTest {
                                 .align(Alignment.BottomCenter)
                                 .fillMaxWidth()
                                 .height(navBar)
-                                .background(androidx.compose.ui.graphics.Color(SplashFrames.Background))
+                                .background(theme.palette.paper)
                         )
                     }
                 }
