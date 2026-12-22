@@ -11,6 +11,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -23,6 +24,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import com.nastybaster.pocketcalc.ui.CalcScreen
 import com.nastybaster.pocketcalc.ui.CalcTheme
+import com.nastybaster.pocketcalc.ui.LocalSoundMode
 import com.nastybaster.pocketcalc.ui.PocketCalcTheme
 import com.nastybaster.pocketcalc.ui.SoundStore
 import com.nastybaster.pocketcalc.ui.ThemeStore
@@ -61,7 +63,7 @@ class MainActivity : ComponentActivity() {
 
     private val state = mutableStateOf(CalcState())
     private val theme = mutableStateOf(CalcTheme.AMBER)
-    private val soundOn = mutableStateOf(true)
+    private val soundMode = mutableStateOf(SoundMode.SOUND)
 
     private lateinit var themeStore: ThemeStore
     private lateinit var soundStore: SoundStore
@@ -76,7 +78,10 @@ class MainActivity : ComponentActivity() {
         themeStore = ThemeStore(this)
         theme.value = themeStore.load()
         soundStore = SoundStore(this)
-        soundOn.value = soundStore.load()
+        soundMode.value = soundStore.load()
+        // Decoded here as well as in the trampoline: the keys are the one thing in
+        // the app that must never wait for a decoder on first use.
+        KeySound.preload(this)
         applyTaskDescription(theme.value)
 
         // Decided here, before anything is drawn: the launch animation plays on
@@ -107,37 +112,41 @@ class MainActivity : ComponentActivity() {
             // its own length and nothing more.
             var splashDone by remember { mutableStateOf(!playSplash) }
 
-            PocketCalcTheme(current) {
-                Box(Modifier.fillMaxSize()) {
-                    CalcScreen(
-                        state = state.value,
-                        theme = current,
-                        onAction = { action -> state.value = state.value.reduce(action) },
-                        soundOn = soundOn.value,
-                        onToggleSound = {
-                            val next = !soundOn.value
-                            soundOn.value = next
-                            soundStore.save(next)
-                        },
-                        onCycleTheme = {
-                            val next = current.next()
-                            theme.value = next
-                            themeStore.save(next)
-                            // The switcher entry follows the theme straight away;
-                            // it is a drawing of the app, not a component of the
-                            // package, so changing it cannot disturb anything.
-                            applyTaskDescription(next)
-                            // The home screen icon is not touched here. The saved
-                            // theme is the record of what it should become, and it
-                            // is written on the way out.
-                        }
-                    )
-
-                    if (!splashDone) {
-                        LaunchSplashOverlay(
-                            onFinished = { splashDone = true },
-                            soundEnabled = soundOn.value
+            // One switch for all of the app's sound for now. Anything that draws a
+            // key reads the flag from here, so a new key never has to be handed it.
+            CompositionLocalProvider(LocalSoundMode provides soundMode.value) {
+                PocketCalcTheme(current) {
+                    Box(Modifier.fillMaxSize()) {
+                        CalcScreen(
+                            state = state.value,
+                            theme = current,
+                            onAction = { action -> state.value = state.value.reduce(action) },
+                            soundMode = soundMode.value,
+                            onCycleSound = {
+                                val next = soundMode.value.next()
+                                soundMode.value = next
+                                soundStore.save(next)
+                            },
+                            onCycleTheme = {
+                                val next = current.next()
+                                theme.value = next
+                                themeStore.save(next)
+                                // The switcher entry follows the theme straight away;
+                                // it is a drawing of the app, not a component of the
+                                // package, so changing it cannot disturb anything.
+                                applyTaskDescription(next)
+                                // The home screen icon is not touched here. The saved
+                                // theme is the record of what it should become, and it
+                                // is written on the way out.
+                            }
                         )
+
+                        if (!splashDone) {
+                            LaunchSplashOverlay(
+                                onFinished = { splashDone = true },
+                                mode = soundMode.value
+                            )
+                        }
                     }
                 }
             }

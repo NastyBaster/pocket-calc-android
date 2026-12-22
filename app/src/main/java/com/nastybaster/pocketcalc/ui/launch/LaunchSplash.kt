@@ -19,6 +19,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import com.nastybaster.pocketcalc.KeyFeedback
+import com.nastybaster.pocketcalc.SoundMode
 import com.nastybaster.pocketcalc.SplashSound
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -91,7 +93,7 @@ object LaunchSplash {
 @Composable
 fun LaunchSplashOverlay(
     onFinished: () -> Unit,
-    soundEnabled: Boolean = false,
+    mode: SoundMode = SoundMode.SOUND,
     modifier: Modifier = Modifier
 ) {
     var tMs by remember { mutableIntStateOf(0) }
@@ -105,7 +107,11 @@ fun LaunchSplashOverlay(
         // behind this overlay is already showing the clean mark, so a wait of a few
         // hundred milliseconds costs nothing visible; and if the clip never arrives
         // the animation starts anyway, without it, so the splash can never hang.
-        if (soundEnabled) {
+        // What the chosen mode means right now. A phone on silent turns Sound into
+        // Vibrate, so the launch buzzes instead of making noise.
+        val effective = KeyFeedback.effective(mode, context)
+
+        if (effective == SoundMode.SOUND) {
             // Normally the trampoline already asked for the decode and this is a
             // no-op. It is here so a start that did not go through the launcher
             // icon - a deep link, a test - still gets a sound instead of a play
@@ -114,6 +120,9 @@ fun LaunchSplashOverlay(
             val ready = withContext(Dispatchers.IO) { SplashSound.awaitLoaded(LOAD_TIMEOUT_MS) }
             if (ready) SplashSound.play(context, true)
         }
+        // The pulse lands with frame zero, on the same tick as the sound: one event,
+        // not a picture and then a buzz.
+        KeyFeedback.launch(context, mode)
 
         var startNanos = -1L
         while (true) {

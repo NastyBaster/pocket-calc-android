@@ -13,6 +13,6 @@
     <string name="equals">Equals</string>
     <string name="display">Display</string>
     <string name="keypad">Keypad</string>
-    <string name="about_and_privacy">Privacy policy. Collects nothing, needs no permissions, works offline.</string>
+    <string name="about_and_privacy">Privacy policy. Collects nothing, asks for vibration only, works offline.</string>
     <string name="privacy_url" translatable="false">https://nastybaster.github.io/pocket-calc-android/privacy/</string>
 </resources>

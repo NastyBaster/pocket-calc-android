@@ -29,14 +29,18 @@ personal information. The numbers you type are held in memory while the app is
 open and are used only to calculate and to draw the screen.</p>
 
 <h2>What the app stores on your phone</h2>
-<p>One setting: which colour theme you last chose, so the app opens in the same
-colours next time. It is kept in the app's private storage, is never sent
-anywhere, and is deleted when you uninstall the app. Nothing else is saved.</p>
+<p>Two settings: which colour theme you last chose, so the app opens in the same
+colours next time, and which sound mode you last chose. They are kept in the
+app's private storage, are never sent anywhere, and are deleted when you uninstall
+the app. Nothing else is saved.</p>
 
 <h2>Permissions</h2>
 <p>The app asks for no permissions that Android shows you or asks you to grant.
 Not the internet, not the camera, not the microphone, not your files, not your
-location, not your contacts. The build does declare one permission of its own,
+location, not your contacts. It declares <code>android.permission.VIBRATE</code>,
+so that a key can be felt in the Vibrate sound mode; that permission is granted at
+install with no prompt, is not listed on the app's permissions screen, and gives
+the app no access to anything. The build also declares
 <code>com.nastybaster.pocketcalc.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION</code>.
 That is an internal marker the Android support library adds so that other apps
 cannot send it broadcasts. It grants no access to anything, is not shown to you,

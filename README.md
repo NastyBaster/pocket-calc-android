@@ -5,8 +5,49 @@ calculator as the web version at https://nastybaster.github.io/pocket-calc/,
 rebuilt as a real Android app: same buttons, same behaviour, five colour themes,
 and a home screen icon that changes with the theme.
 
-It works offline, it needs no permissions, and it is small on purpose. The whole
+It works offline, the only thing it asks the phone for is vibration, and it is small on purpose. The whole
 calculator is about 900 lines of Kotlin, and it is meant to be read.
+
+## What is new in 8.10
+
+The keys click, and sound has three modes.
+
+**Three modes, one control.** The speaker in the header now cycles Sound, Silence,
+Vibrate, and the icon says which one is on without a label: a speaker with waves,
+the same speaker with a slash, and a phone with waves either side. A tap moves to
+the next mode; a long press still runs the diagnostic and now reports the mode it
+ran in.
+
+- Sound: the launch sound and the key clicks, and a short pulse on both.
+- Silence: no sound, no vibration.
+- Vibrate: the pulses, no sound.
+- A phone on silent turns Sound into Vibrate rather than making noise. That is the
+  one case where the app overrides the chosen mode, and it overrides it in the
+  quiet direction.
+- The old on/off preference migrates: on becomes Sound, off becomes Silence.
+  Nobody who had it off is moved into a mode that makes noise.
+
+**Vibration.** The Vibrator API, not `HapticFeedbackConstants.KEYBOARD_TAP`: the
+system can suppress the latter when touch vibration is off, and this is an explicit
+choice by the user rather than decoration. Keys get 14 ms, the launch gets one
+18 ms pulse on the same tick as frame zero, because a pattern at app open reads as
+a notification. The manifest needs `android.permission.VIBRATE`, a normal
+permission: install-time, no prompt, not listed on the app's permissions screen.
+
+**The key click.** Press-down, not release: the click is fired the moment the key
+goes down, from the same interaction source that drives the press animation.
+Decoded before the first press, in the trampoline and again when the screen is
+created, so a press never waits for a decoder. Eight streams, so a fast run of
+digits overlaps the 32 ms tails instead of cutting the previous click off. Each
+press plays at a rate between 0.94 and 1.06, picked at random: one sample ten times
+sounds like a machine, ten near-identical pitches sound like a keyboard. The theme
+key and the theme pill get no click, because they are not arithmetic.
+
+**The clip.** He sent 32 ms at 44.1 kHz stereo, and it has no leading silence at
+all: the first sample is already off zero and the attack peaks at 10 ms. Nothing
+was trimmed, and it ships as 16-bit PCM WAV at 5.7 KB rather than Ogg, because for
+a clip this short the codec's own delay and padding are a bigger risk than 4 KB of
+APK.
 
 ## What is new in 8.9
 
@@ -319,11 +360,12 @@ Version 8.0 is the first build aimed at Google Play as well as at a phone.
   the theme pill (portrait) or at the top left of the display (landscape). It
   opens <https://nastybaster.github.io/pocket-calc-android/privacy/>, which is
   the page in `docs/privacy/index.html` in this repository.
-- The app still asks for no permissions, still has no network access and still
-  collects nothing. The one permission in the built manifest,
-  `com.nastybaster.pocketcalc.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`, is a
-  marker the Android support library adds for itself; it grants nothing and is
-  never shown to the user.
+- The app still has no network access and still collects nothing. The manifest
+  carries `android.permission.VIBRATE`, for the Vibrate sound mode, and
+  `com.nastybaster.pocketcalc.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`, a marker
+  the Android support library adds for itself. Neither grants access to anything
+  and neither is shown to the user: VIBRATE is a normal permission, granted at
+  install with no prompt, and it is not listed on the app's permissions screen.
 
 ## Install it on a phone
 

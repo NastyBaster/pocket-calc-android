@@ -51,6 +51,9 @@ class TrampolineActivity : Activity() {
         // up for a few hundred milliseconds before the calculator draws, which is
         // exactly the head start a SoundPool needs to have the clip ready.
         SplashSound.preload(this)
+        // The same head start for the key click, which is even less tolerant of a
+        // decoder starting up on first use.
+        KeySound.preload(this)
 
         // CLEAR_TOP|SINGLE_TOP: if the calculator is already in this task (the app
         // was left in the background and the icon was tapped again), reuse that

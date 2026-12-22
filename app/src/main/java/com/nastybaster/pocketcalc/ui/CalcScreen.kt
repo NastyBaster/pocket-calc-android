@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,6 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -41,6 +43,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -50,6 +53,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import com.nastybaster.pocketcalc.KeyFeedback
+import com.nastybaster.pocketcalc.SoundMode
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.nastybaster.pocketcalc.CalcAction
@@ -107,8 +112,8 @@ fun CalcScreen(
     onAction: (CalcAction) -> Unit,
     onCycleTheme: () -> Unit,
     modifier: Modifier = Modifier,
-    soundOn: Boolean = true,
-    onToggleSound: () -> Unit = {}
+    soundMode: SoundMode = SoundMode.SOUND,
+    onCycleSound: () -> Unit = {}
 ) {
     val palette = theme.palette
     val armed = Display.armedOperator(state)
@@ -145,8 +150,8 @@ fun CalcScreen(
                 // rather than the phone's padding stretched over a 1280dp screen.
                 val outer = (minOf(maxWidth, maxHeight) * 0.045f).coerceIn(14.dp, 40.dp)
                 RailsLayout(
-                    soundOn = soundOn,
-                    onToggleSound = onToggleSound,
+                    soundMode = soundMode,
+                    onCycleSound = onCycleSound,
                     state = state,
                     metrics = Metrics.of(minOf(maxWidth.value / 800f, maxHeight.value / 400f)),
                     outer = outer,
@@ -203,7 +208,7 @@ fun CalcScreen(
                     Modifier.fillMaxWidth().weight(1.9f)
                 }
 
-                Header(palette, metrics, onCycleTheme, soundOn, onToggleSound)
+                Header(palette, metrics, onCycleTheme, soundMode, onCycleSound)
 
                 DisplayPanel(state = state, metrics = metrics, modifier = displayModifier)
 
@@ -263,8 +268,8 @@ internal fun Header(
     palette: CalcPalette,
     metrics: Metrics,
     onCycleTheme: () -> Unit,
-    soundOn: Boolean = true,
-    onToggleSound: () -> Unit = {}
+    soundMode: SoundMode = SoundMode.SOUND,
+    onCycleSound: () -> Unit = {}
 ) {
     Row(
         modifier = Modifier
@@ -282,7 +287,7 @@ internal fun Header(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
-        SoundButton(palette, soundOn, onToggleSound)
+        SoundButton(palette, soundMode, onCycleSound)
         PrivacyButton(palette)
         ThemeButton(palette, metrics, onCycleTheme)
     }
@@ -559,12 +564,28 @@ internal fun Key(
     modifier: Modifier = Modifier,
     armed: Boolean = false,
     description: String? = null,
+    clickSound: Boolean = true,
     onClick: () -> Unit,
     content: @Composable () -> Unit
 ) {
     val palette = LocalCalcPalette.current
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
+    val context = LocalContext.current
+    val soundMode = LocalSoundMode.current
+
+    // The click is fired on press-down, not on release.
+    //
+    // The finger landing is the event the ear expects a sound for. Waiting for the
+    // tap to complete would add the whole press to what feels like lag, and a slow
+    // press would sound like a late one. PressInteraction.Press is emitted the
+    // moment the key goes down, so this is the earliest point the app can play it.
+    LaunchedEffect(interaction, soundMode, clickSound) {
+        if (!clickSound) return@LaunchedEffect
+        interaction.interactions.collect { event ->
+            if (event is PressInteraction.Press) KeyFeedback.press(context, soundMode)
+        }
+    }
     val scale by animateFloatAsState(
         targetValue = if (pressed) 0.965f else 1f,
         animationSpec = tween(durationMillis = 90),
@@ -626,8 +647,8 @@ private fun RailsLayout(
     outer: Dp,
     onAction: (CalcAction) -> Unit,
     onCycleTheme: () -> Unit,
-    soundOn: Boolean,
-    onToggleSound: () -> Unit
+    soundMode: SoundMode,
+    onCycleSound: () -> Unit
 ) {
     val palette = LocalCalcPalette.current
     val armed = Display.armedOperator(state)
@@ -670,7 +691,7 @@ private fun RailsLayout(
                 )
                 Row(modifier = Modifier.align(Alignment.TopStart)) {
                     PrivacyButton(palette)
-                    SoundButton(palette, soundOn, onToggleSound)
+                    SoundButton(palette, soundMode, onCycleSound)
                 }
             }
             Spacer(Modifier.height(metrics.dp(10f)))
@@ -759,6 +780,8 @@ private fun ThemeKey(metrics: Metrics, modifier: Modifier, palette: CalcPalette,
         metrics = metrics,
         modifier = modifier,
         description = "Theme: ${palette.name}. Tap to change.",
+        // Changing the theme is not arithmetic: it gets no key click.
+        clickSound = false,
         onClick = onCycleTheme
     ) {
         Column(

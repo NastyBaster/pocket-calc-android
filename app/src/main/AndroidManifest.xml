@@ -1,6 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- For the Vibrate sound mode: a key the user explicitly asked to feel.
+         VIBRATE is a normal permission: install-time, no prompt, and it is not
+         listed on the app's permissions screen, because it cannot read or change
+         anything. It is the only permission in this app. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+
     <application
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher_amber"
