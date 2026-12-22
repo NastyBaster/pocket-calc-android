@@ -161,6 +161,21 @@ object KeyFeedback {
     }
 
     /**
+     * Ask the system to play one of its own effects, through the motor.
+     *
+     * `VibrationEffect.createPredefined` is the Vibrator API's way of saying "do
+     * what you do for a click", rather than "run the motor for n milliseconds". If a
+     * vendor maps its prebaked effects to real patterns, this is the road that
+     * reaches them.
+     */
+    fun predefined(context: Context, effect: Int) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+        val vibrator = vibrator(context) ?: return
+        if (!vibrator.hasVibrator()) return
+        vibrator.vibrate(VibrationEffect.createPredefined(effect))
+    }
+
+    /**
      * Five steps from a third of full power to full, over [millis].
      *
      * The amplitudes rise so the motor is never asked for its maximum from a

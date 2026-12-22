@@ -8,6 +8,26 @@ and a home screen icon that changes with the theme.
 It works offline, the only thing it asks the phone for is vibration, and it is small on purpose. The whole
 calculator is about 900 lines of Kotlin, and it is meant to be read.
 
+## What is new in 8.13
+
+A measurement instead of another guess.
+
+- 8.12 took the view road and the Oppo A91 still did not move, while ColorOS logged
+  the request it accepted as `Prebaked{mEffectId=0}`: accepted, routed, and plausibly
+  mapped to no effect.
+- The haptic constants are a list of effect ids, and the vendor decides what each one
+  plays. So the long press on the sound control now fires one entry per press and
+  says which one it just fired: KEYBOARD_TAP, VIRTUAL_KEY, CLOCK_TICK, CONTEXT_CLICK,
+  LONG_PRESS, TEXT_HANDLE_MOVE, CONFIRM, GESTURE_END where the API has it, then the
+  system's own predefined effects (CLICK, HEAVY_CLICK, POP), then the raw motor for
+  60 ms as the comparison. The line includes the sound mode, so every screenshot also
+  proves the app was not in Silence.
+- The production behaviour is unchanged in this build: this is a measuring instrument.
+  The name that moves the phone becomes the one the keys use.
+- One state drives both the icon and the gate: MainActivity holds the mode, the icon
+  reads it, the keys read it through a composition local, and the launch reads it as
+  a parameter. There is no second copy that could disagree.
+
 ## What is new in 8.12
 
 The vibration takes the road the phone allows, and the sound button has its own icons.

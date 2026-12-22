@@ -6,7 +6,6 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
@@ -22,10 +21,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.nastybaster.pocketcalc.SoundMode
-import com.nastybaster.pocketcalc.SplashSound
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import com.nastybaster.pocketcalc.HapticProbe
 
 /**
  * How the app sounds: one control, three states.
@@ -64,7 +60,6 @@ internal fun SoundButton(
     }
     val context = LocalContext.current
     val view = LocalView.current
-    val scope = rememberCoroutineScope()
     Canvas(
         modifier = modifier
             .size(44.dp)
@@ -72,13 +67,15 @@ internal fun SoundButton(
             .pointerInput(mode) {
                 detectTapGestures(
                     onTap = { onCycle() },
+                    // One haptic type per long press, so a phone that accepts every
+                    // request and vibrates for none of them can be measured instead
+                    // of guessed at.
                     onLongPress = {
-                        scope.launch {
-                            val message = withContext(Dispatchers.IO) {
-                                SplashSound.diagnose(context, mode, view)
-                            }
-                            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
-                        }
+                        Toast.makeText(
+                            context,
+                            HapticProbe.fire(view, context, mode),
+                            Toast.LENGTH_LONG
+                        ).show()
                     }
                 )
             }
