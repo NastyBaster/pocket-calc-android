@@ -1,11 +1,15 @@
 package com.nastybaster.pocketcalc.ui
 
+import android.widget.Toast
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -14,6 +18,10 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.nastybaster.pocketcalc.SplashSound
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * The launch sound switch: a speaker, with a slash through it when the sound is off.
@@ -33,11 +41,26 @@ internal fun SoundButton(
     modifier: Modifier = Modifier
 ) {
     val label = if (on) "Launch sound on. Tap to turn it off." else "Launch sound off. Tap to turn it on."
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     Canvas(
         modifier = modifier
             .size(44.dp)
             .clip(CircleShape)
-            .clickable { onToggle() }
+            // Tap switches the launch sound. A long press plays the clip on the
+            // spot and says what happened, which is how a silent launch can be
+            // told apart from a quiet phone without a cable and a logcat.
+            .pointerInput(on) {
+                detectTapGestures(
+                    onTap = { onToggle() },
+                    onLongPress = {
+                        scope.launch {
+                            val message = withContext(Dispatchers.IO) { SplashSound.diagnose(context) }
+                            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                        }
+                    }
+                )
+            }
             .semantics { contentDescription = label }
     ) {
         val w = size.width

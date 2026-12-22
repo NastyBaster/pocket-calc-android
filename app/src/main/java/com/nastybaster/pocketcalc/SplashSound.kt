@@ -51,6 +51,9 @@ object SplashSound {
     @Volatile
     private var loaded = false
 
+    @Volatile
+    private var lastStatus = Int.MIN_VALUE
+
     private var latch = CountDownLatch(1)
 
     /** Decode the clip now, so the first play has nothing to wait for. */
@@ -68,6 +71,7 @@ object SplashSound {
         val newLatch = CountDownLatch(1)
         soundPool.setOnLoadCompleteListener { _, _, status ->
             loaded = status == 0
+            lastStatus = status
             newLatch.countDown()
             Log.i(TAG, "load complete, status=$status")
         }
@@ -115,6 +119,41 @@ object SplashSound {
         val stream = pool?.play(soundId, 1f, 1f, 1, 0, 1f) ?: 0
         Log.i(TAG, "play -> stream=$stream (soundId=$soundId, loaded=$loaded)")
         return stream != 0
+    }
+
+    /**
+     * Play it and say what happened, for the long-press on the speaker switch.
+     *
+     * This is the answer to a launch that stays silent: it reports whether the clip
+     * decoded at all, what [SoundPool.play] returned, and the two settings that can
+     * swallow a sound that did play - the ringer and the media volume. It is meant
+     * to be read off the screen by someone holding the phone, with no computer and
+     * no logcat in the way.
+     */
+    fun diagnose(context: Context): String {
+        preload(context)
+        val ready = awaitLoaded(1500L)
+        val audio = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+        val volume = audio?.getStreamVolume(AudioManager.STREAM_MUSIC) ?: -1
+        val max = audio?.getStreamMaxVolume(AudioManager.STREAM_MUSIC) ?: -1
+        val ringer = when (audio?.ringerMode) {
+            AudioManager.RINGER_MODE_SILENT -> "silent"
+            AudioManager.RINGER_MODE_VIBRATE -> "vibrate"
+            AudioManager.RINGER_MODE_NORMAL -> "normal"
+            else -> "unknown"
+        }
+        val settings = "Media volume $volume/$max, ringer $ringer."
+        if (!ready) {
+            val status = if (lastStatus == Int.MIN_VALUE) "no callback" else lastStatus.toString()
+            return "Clip did not decode (load status $status). $settings"
+        }
+        val stream = pool?.play(soundId, 1f, 1f, 1, 0, 1f) ?: 0
+        Log.i(TAG, "diagnose -> stream=$stream volume=$volume/$max ringer=$ringer")
+        return if (stream == 0) {
+            "Clip decoded but play returned 0. $settings"
+        } else {
+            "Clip decoded, playing (stream $stream). $settings"
+        }
     }
 
     /** Silent ringer mode means silent: no launch sound, whatever the setting says. */
