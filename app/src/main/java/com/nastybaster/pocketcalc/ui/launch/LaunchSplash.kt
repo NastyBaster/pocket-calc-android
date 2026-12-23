@@ -165,8 +165,16 @@ fun fadeAlpha(tMs: Int): Float {
 
 private const val FADE_MS = 90f
 
-/** How long the launch will wait for the sound before starting without it. */
-private const val LOAD_TIMEOUT_MS = 400L
+/**
+ * How long the launch will wait for the sound before starting without it.
+ *
+ * The trampoline starts the decode, so the normal case waits for nothing at all. This
+ * is the ceiling for the case where the clip is slow, and it was 400 ms: the mark sat
+ * still for up to four hundred milliseconds before the animation began, which reads as
+ * a hang rather than as a launch. A still frame that long is worse than a silent one, so
+ * the ceiling is the length a still picture can be believed for.
+ */
+private const val LOAD_TIMEOUT_MS = 150L
 
 /**
  * One frame of the animation at [tMs], and nothing else: no clock, no state, so

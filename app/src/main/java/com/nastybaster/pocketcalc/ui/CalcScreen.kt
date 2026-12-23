@@ -5,7 +5,9 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -55,6 +57,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
@@ -155,6 +158,17 @@ fun CalcScreen(
     // The navigation bar is never hidden, so the menu's content has to stay above it
     // even though the menu's own background runs to the bottom of the window.
     val navBar = with(density) { WindowInsets.safeDrawing.getBottom(density).toDp() }
+    // ... and on a phone held sideways the same bar is a band down one side instead,
+    // which side depending on which way the phone is turned. The menu keeps clear of
+    // both edges rather than only the bottom, so the crest, the section labels and the
+    // close mark are never drawn under a bar in either rotation.
+    val layoutDirection = LocalLayoutDirection.current
+    val navStart = with(density) {
+        WindowInsets.safeDrawing.getLeft(density, layoutDirection).toDp()
+    }
+    val navEnd = with(density) {
+        WindowInsets.safeDrawing.getRight(density, layoutDirection).toDp()
+    }
 
     // Where the camera is decides whether the page may run up into the cutout.
     //
@@ -194,6 +208,8 @@ fun CalcScreen(
             headerTop = headerTop,
             contentPadding = headerPadding,
             bottomInset = navBar,
+            startInset = navStart,
+            endInset = navEnd,
             initialTimeMs = menuInitialTimeMs
         )
     }
@@ -499,8 +515,10 @@ internal fun Keypad(
                 KeyStyle.Util,
                 metrics,
                 Modifier.weight(1f),
-                description = "Delete last digit",
-                onClick = { onAction(CalcAction.Backspace) }
+                description = "Delete last digit, hold to clear",
+                onClick = { onAction(CalcAction.Backspace) },
+                // Held, it does what AC does: the screen is empty and he starts again.
+                onLongClick = { onAction(CalcAction.Clear) }
             ) {
                 Icon(
                     imageVector = BackspaceIcon,
@@ -611,6 +629,7 @@ internal enum class KeyStyle { Digit, Util, Op, Equals }
  * so the pad stretches to fill whatever space the device has.
  */
 @Composable
+@OptIn(ExperimentalFoundationApi::class)
 internal fun Key(
     style: KeyStyle,
     metrics: Metrics,
@@ -619,6 +638,14 @@ internal fun Key(
     description: String? = null,
     clickSound: Boolean = true,
     onClick: () -> Unit,
+    /**
+     * A second thing the key can do if it is held.
+     *
+     * Held means held: [combinedClickable] reports the long press and swallows the tap,
+     * so a held delete key does not also delete one character underneath the long
+     * press. Null for every key that has only one job, which is all of them but delete.
+     */
+    onLongClick: (() -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
     val palette = LocalCalcPalette.current
@@ -674,11 +701,23 @@ internal fun Key(
             }
             .border(1.dp, edge, shape)
             .then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier)
-            .clickable(
-                enabled = LocalPageInputEnabled.current,
-                interactionSource = interaction,
-                indication = null,
-                onClick = onClick
+            .then(
+                if (onLongClick != null) {
+                    Modifier.combinedClickable(
+                        enabled = LocalPageInputEnabled.current,
+                        interactionSource = interaction,
+                        indication = null,
+                        onLongClick = onLongClick,
+                        onClick = onClick
+                    )
+                } else {
+                    Modifier.clickable(
+                        enabled = LocalPageInputEnabled.current,
+                        interactionSource = interaction,
+                        indication = null,
+                        onClick = onClick
+                    )
+                }
             ),
         contentAlignment = Alignment.Center
     ) {
@@ -720,8 +759,10 @@ private fun RailsLayout(
                 KeyStyle.Util,
                 metrics,
                 Modifier.fillMaxWidth().weight(1f),
-                description = "Delete last digit",
-                onClick = { onAction(CalcAction.Backspace) }
+                description = "Delete last digit, hold to clear",
+                onClick = { onAction(CalcAction.Backspace) },
+                // Held, it does what AC does, in the rail as well as the pad.
+                onLongClick = { onAction(CalcAction.Clear) }
             ) {
                 Icon(
                     imageVector = BackspaceIcon,

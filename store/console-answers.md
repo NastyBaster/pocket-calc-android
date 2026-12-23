@@ -61,7 +61,7 @@ never shown to the user. It does not change any answer above.
 
 - **App category**: Tools
 - **Contact email**: rsn007@gmail.com (public on the listing)
-- **Version**: versionName 8.21, versionCode 29
+- **Version**: versionName 8.22, versionCode 30
 - **Signing**: not done yet. The app needs a new upload key with Play App Signing;
   the old sideloading key must not be used. Until that key exists the `.aab`
   builds but is signed with the old key and must not be uploaded.

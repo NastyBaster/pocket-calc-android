@@ -12,7 +12,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -27,6 +26,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -62,6 +62,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nastybaster.pocketcalc.KeyFeedback
@@ -136,8 +139,8 @@ fun MenuOverlay(
     onToggleFullScreen: () -> Unit,
     onClosed: () -> Unit,
     modifier: Modifier = Modifier,
-    headerTop: androidx.compose.ui.unit.Dp = 24.dp,
-    contentPadding: androidx.compose.ui.unit.Dp = 26.dp,
+    headerTop: Dp = 24.dp,
+    contentPadding: Dp = 26.dp,
     /**
      * The height of the navigation bar, which the page's content keeps clear of.
      *
@@ -147,12 +150,20 @@ fun MenuOverlay(
      * the device the last row ran under those buttons: the button's text showed the
      * navigation glyphs through it, and the version label sat inside the bar.
      */
-    bottomInset: androidx.compose.ui.unit.Dp = 0.dp,
+    bottomInset: Dp = 0.dp,
+    /**
+     * The width of the system bar when it sits on an edge rather than the bottom.
+     *
+     * A phone held sideways puts the navigation bar down one side, and which side
+     * depends on which way the phone is turned: turning it one way put the bar over
+     * the close mark, the other way over the crest and the section labels. The page's
+     * content keeps clear of both edges, so neither rotation draws anything under a
+     * bar. The page's background still covers the whole window.
+     */
+    startInset: Dp = 0.dp,
+    endInset: Dp = 0.dp,
     initialTimeMs: Int = 0
 ) {
-    val context = LocalContext.current
-    val view = LocalView.current
-    val privacyUrl = stringResource(R.string.privacy_url)
     var tMs by remember { mutableIntStateOf(initialTimeMs.coerceIn(0, GLITCH_MS)) }
     var closing by remember { mutableStateOf(false) }
 
@@ -209,184 +220,427 @@ fun MenuOverlay(
                 }
             }
     ) {
-        // On a tall window the sections are spread over the whole height, because a
-        // page with four rows at the top and a band of nothing underneath looks
-        // unfinished. On a short window - a phone on its side - the same page scrolls
-        // instead, and the gaps become ordinary ones.
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-            val tall = maxHeight >= 560.dp
-            val gaps = tall
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .then(if (tall) Modifier else Modifier.verticalScroll(rememberScrollState()))
-                    .padding(horizontal = contentPadding)
-                    .padding(bottom = bottomInset)
-            ) {
-            GlitchRow(index = 0, tMs = tMs) {
-                // Top aligned, not centred: the crest is taller than the 44 dp control,
-                // and centring would push the control down by half the difference. The
-                // calculator's header row is exactly as tall as its button, so the two
-                // rows put the button at the same height only if this one is top aligned.
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = headerTop, end = 4.dp),
-                    verticalAlignment = Alignment.Top
-                ) {
-                    Image(
-                        painter = painterResource(R.drawable.splash_hold),
-                        contentDescription = null,
-                        contentScale = ContentScale.Fit,
-                        // The crest is a picture of the splash's last frame: an opaque
-                        // dark plate with the mark on it, not a white drawing on
-                        // transparency, so a tint would turn it into a solid block. On a
-                        // light page it is inverted instead - the plate becomes the
-                        // page's colour and the mark becomes the page's ink - and on the
-                        // dark themes it is left exactly as it is.
-                        colorFilter = if (theme.palette.isLight) {
-                            ColorFilter.colorMatrix(
-                                ColorMatrix(
-                                    floatArrayOf(
-                                        -1f, 0f, 0f, 0f, 255f,
-                                        0f, -1f, 0f, 0f, 255f,
-                                        0f, 0f, -1f, 0f, 255f,
-                                        0f, 0f, 0f, 1f, 0f
-                                    )
-                                )
-                            )
-                        } else {
-                            null
-                        },
-                        modifier = Modifier.height(56.dp)
-                    )
-                    Spacer(Modifier.width(12.dp))
-                    Text(
-                        text = "MENU",
-                        color = m.ink.copy(alpha = alpha),
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
-                        letterSpacing = 3.sp,
-                        modifier = Modifier
-                            .weight(1f)
-                            .align(Alignment.CenterVertically)
-                    )
-                    // The same control that opened the page, in the same place: the
-                    // pen-skip bars fold into the pen-skip close as the page arrives,
-                    // and unfold as it leaves.
-                    MenuMorphButton(
-                        ink = m.ink.copy(alpha = alpha),
-                        morph = (tMs / 180f).coerceIn(0f, 1f),
-                        onClick = { closing = true }
-                    )
-                }
-            }
+        // Which of the two pages is drawn is decided by measuring one of them, not by a
+        // breakpoint.
+        //
+        // The single column is what the tablet shows, and it is right there: all four
+        // sections fit its height. On his phone on its side they do not - four sections
+        // in a 360 dp window is the mess he reported - and there the page is two columns.
+        // So the single column is measured first, at the width it would have and with no
+        // height limit, and the two columns are used only when that measurement does not
+        // fit the height there is. The rule is "does it fit", so it holds on any device
+        // and at any system font size, which a "is it landscape" test never would.
+        SubcomposeLayout(modifier = Modifier.fillMaxSize()) { constraints ->
+            val width = constraints.maxWidth
+            val height = constraints.maxHeight
 
-            PageGap(weight = 0.5f, tall = gaps)
+            // The page as one column, at its natural height: what it needs, not what it
+            // was given.
+            val compact = subcompose(COMPACT_SLOT) {
+                SingleColumnPage(
+                    tall = false,
+                    theme = theme,
+                    soundMode = soundMode,
+                    fullScreen = fullScreen,
+                    alpha = alpha,
+                    tMs = tMs,
+                    headerTop = headerTop,
+                    contentPadding = contentPadding,
+                    startInset = startInset,
+                    endInset = endInset,
+                    bottomInset = bottomInset,
+                    onPickTheme = onPickTheme,
+                    onPickSound = onPickSound,
+                    onToggleFullScreen = onToggleFullScreen,
+                    onClose = { closing = true }
+                )
+            }.map { it.measure(Constraints(maxWidth = width)) }
+            val needed = compact.maxOfOrNull { it.height } ?: 0
 
-            SectionLabel("THEME", alpha)
-            Row(
-                modifier = Modifier.fillMaxWidth().heightIn(min = 96.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                for ((index, option) in CalcTheme.entries.withIndex()) {
-                    GlitchRow(index = index + 1, tMs = tMs, modifier = Modifier.weight(1f)) {
-                        ThemeSwatch(
-                            theme = option,
-                            selected = option == theme,
+            if (needed <= height) {
+                // It fits. The same page, given the height it has, so the sections spread
+                // over it instead of leaving a band of nothing underneath.
+                val spread = subcompose(SPREAD_SLOT) {
+                    SingleColumnPage(
+                        tall = true,
+                        theme = theme,
+                        soundMode = soundMode,
+                        fullScreen = fullScreen,
+                        alpha = alpha,
+                        tMs = tMs,
+                        headerTop = headerTop,
+                        contentPadding = contentPadding,
+                        startInset = startInset,
+                        endInset = endInset,
+                        bottomInset = bottomInset,
+                        onPickTheme = onPickTheme,
+                        onPickSound = onPickSound,
+                        onToggleFullScreen = onToggleFullScreen,
+                        onClose = { closing = true }
+                    )
+                }.map { it.measure(Constraints(maxWidth = width, maxHeight = height)) }
+                layout(width, height) { spread.forEach { it.place(0, 0) } }
+            } else {
+                // It does not fit: THEME and SOUND on the left, SCREEN and ABOUT on the
+                // right, and everything on screen at once. Scrollable only so that a very
+                // large system font scrolls the last row into reach instead of cutting it
+                // off; at the sizes this is drawn for, the page does not move.
+                val two = subcompose(TWO_SLOT) {
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                        TwoColumnPage(
+                            theme = theme,
+                            soundMode = soundMode,
+                            fullScreen = fullScreen,
                             alpha = alpha,
-                            modifier = Modifier.fillMaxWidth()
-                        ) { onPickTheme(option) }
-                    }
-                }
-            }
-
-            PageGap(weight = 0.4f, tall = gaps)
-
-            SectionLabel("SOUND", alpha)
-            Row(
-                modifier = Modifier.fillMaxWidth().heightIn(min = 96.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                for ((index, option) in SoundMode.values().withIndex()) {
-                    GlitchRow(index = index + 7, tMs = tMs, modifier = Modifier.weight(1f)) {
-                        SoundOption(
-                            mode = option,
-                            selected = option == soundMode,
-                            alpha = alpha,
-                            modifier = Modifier.fillMaxWidth(),
-                            onPick = { onPickSound(option) },
-                            onLongPress = {
-                                Toast.makeText(
-                                    context,
-                                    KeyFeedback.pressReport(view, context, option),
-                                    Toast.LENGTH_LONG
-                                ).show()
-                            }
+                            tMs = tMs,
+                            headerTop = headerTop,
+                            contentPadding = contentPadding,
+                            startInset = startInset,
+                            endInset = endInset,
+                            bottomInset = bottomInset,
+                            onPickTheme = onPickTheme,
+                            onPickSound = onPickSound,
+                            onToggleFullScreen = onToggleFullScreen,
+                            onClose = { closing = true }
                         )
                     }
-                }
-            }
-
-            PageGap(weight = 0.4f, tall = gaps)
-
-            SectionLabel("SCREEN", alpha)
-            GlitchRow(index = 11, tMs = tMs) {
-                FullScreenRow(fullScreen, alpha, onToggleFullScreen)
-            }
-
-            PageGap(weight = 0.6f, tall = gaps)
-
-            SectionLabel("ABOUT", alpha)
-            GlitchRow(index = 12, tMs = tMs) {
-                Column {
-                    Text(
-                        text = "Collects nothing, asks the phone for vibration only, and " +
-                            "works offline. The privacy policy is one page and says the " +
-                            "same thing in more words.",
-                        color = m.dim.copy(alpha = alpha),
-                        fontSize = 13.sp,
-                        lineHeight = 19.sp
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = "Open the privacy policy",
-                            color = m.ink.copy(alpha = alpha),
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .border(1.dp, m.line(0.18f), RoundedCornerShape(10.dp))
-                                .pointerInput(privacyUrl) {
-                                    detectTapGestures {
-                                        runCatching {
-                                            context.startActivity(
-                                                Intent(Intent.ACTION_VIEW, Uri.parse(privacyUrl))
-                                            )
-                                        }
-                                    }
-                                }
-                                .padding(horizontal = 14.dp, vertical = 9.dp)
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        Text(
-                            text = "v${versionName(context)}",
-                            color = m.dim.copy(alpha = alpha),
-                            fontSize = 11.sp,
-                            modifier = Modifier.weight(1f),
-                            textAlign = TextAlign.End
-                        )
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(8.dp))
+                }.map { it.measure(Constraints(maxWidth = width, maxHeight = height)) }
+                layout(width, height) { two.forEach { it.place(0, 0) } }
             }
         }
     }
+    }
+}
+
+/** How far apart the two columns of a landscape page sit. */
+private val ColumnGap = 32.dp
+
+/** The gap between two sections in one column of a landscape page. */
+private val SectionGap = 18.dp
+
+/** Slot ids for the measured layouts: the compact one, the spread one, the two columns. */
+private const val COMPACT_SLOT = "menu-compact"
+private const val SPREAD_SLOT = "menu-spread"
+private const val TWO_SLOT = "menu-two-columns"
+
+/**
+ * The page as one column of sections.
+ *
+ * [tall] is the difference between the two uses of it: measured with no height limit,
+ * the gaps are ordinary ones and the column wraps its content; given the window's
+ * height, the gaps are weights and the sections spread over it.
+ */
+@Composable
+private fun SingleColumnPage(
+    tall: Boolean,
+    theme: CalcTheme,
+    soundMode: SoundMode,
+    fullScreen: Boolean,
+    alpha: Float,
+    tMs: Int,
+    headerTop: Dp,
+    contentPadding: Dp,
+    startInset: Dp,
+    endInset: Dp,
+    bottomInset: Dp,
+    onPickTheme: (CalcTheme) -> Unit,
+    onPickSound: (SoundMode) -> Unit,
+    onToggleFullScreen: () -> Unit,
+    onClose: () -> Unit
+) {
+    Column(
+        modifier = (if (tall) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
+            // The system bars are not always a band at the top and the bottom. On a
+            // phone held sideways the navigation bar is a band down one side, and which
+            // side depends on which way the phone is turned, so all four edges are kept
+            // clear of it. The page's own background is drawn by the box outside this
+            // padding and still covers the whole window.
+            .padding(start = contentPadding + startInset, end = contentPadding + endInset)
+            .padding(bottom = bottomInset)
+    ) {
+        MenuHeader(
+            theme = theme,
+            tMs = tMs,
+            alpha = alpha,
+            headerTop = headerTop,
+            onClose = onClose
+        )
+        ThemeSection(theme, alpha, tMs, onPickTheme)
+        SectionBreak(weight = 0.5f, spread = tall)
+        SoundSection(soundMode, alpha, tMs, onPickSound)
+        SectionBreak(weight = 0.4f, spread = tall)
+        ScreenSection(fullScreen, alpha, tMs, onToggleFullScreen)
+        SectionBreak(weight = 0.6f, spread = tall)
+        AboutSection(alpha, tMs)
+        Spacer(Modifier.height(8.dp))
+    }
+}
+
+/**
+ * The page as two columns: THEME and SOUND on the left, SCREEN and ABOUT on the right.
+ *
+ * This is the page for a window too short for one column - a phone on its side - where
+ * the single column had SCREEN, ABOUT and the privacy button below the fold.
+ */
+@Composable
+private fun TwoColumnPage(
+    theme: CalcTheme,
+    soundMode: SoundMode,
+    fullScreen: Boolean,
+    alpha: Float,
+    tMs: Int,
+    headerTop: Dp,
+    contentPadding: Dp,
+    startInset: Dp,
+    endInset: Dp,
+    bottomInset: Dp,
+    onPickTheme: (CalcTheme) -> Unit,
+    onPickSound: (SoundMode) -> Unit,
+    onToggleFullScreen: () -> Unit,
+    onClose: () -> Unit
+) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = contentPadding + startInset, end = contentPadding + endInset)
+            .padding(bottom = bottomInset)
+    ) {
+        MenuHeader(
+            theme = theme,
+            tMs = tMs,
+            alpha = alpha,
+            headerTop = headerTop,
+            onClose = onClose
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(ColumnGap)
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(SectionGap)
+            ) {
+                ThemeSection(theme, alpha, tMs, onPickTheme)
+                SoundSection(soundMode, alpha, tMs, onPickSound)
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(SectionGap)
+            ) {
+                ScreenSection(fullScreen, alpha, tMs, onToggleFullScreen)
+                AboutSection(alpha, tMs)
+            }
+        }
+    }
+}
+
+/**
+ * The top row: the crest, the word MENU, and the control that closes the page.
+ *
+ * One composable rather than a block inside the page so the two layouts - one column
+ * and two - share exactly the same header, and the close mark cannot drift between
+ * them.
+ */
+@Composable
+private fun MenuHeader(
+    theme: CalcTheme,
+    tMs: Int,
+    alpha: Float,
+    headerTop: Dp,
+    onClose: () -> Unit
+) {
+    val m = LocalMenuInk.current
+    GlitchRow(index = 0, tMs = tMs) {
+        // Top aligned, not centred: the crest is taller than the 44 dp control,
+        // and centring would push the control down by half the difference. The
+        // calculator's header row is exactly as tall as its button, so the two
+        // rows put the button at the same height only if this one is top aligned.
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = headerTop, end = 4.dp),
+            verticalAlignment = Alignment.Top
+        ) {
+            Image(
+                painter = painterResource(R.drawable.splash_hold),
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                // The crest is a picture of the splash's last frame: an opaque
+                // dark plate with the mark on it, not a white drawing on
+                // transparency, so a tint would turn it into a solid block. On a
+                // light page it is inverted instead - the plate becomes the
+                // page's colour and the mark becomes the page's ink - and on the
+                // dark themes it is left exactly as it is.
+                colorFilter = if (theme.palette.isLight) {
+                    ColorFilter.colorMatrix(
+                        ColorMatrix(
+                            floatArrayOf(
+                                -1f, 0f, 0f, 0f, 255f,
+                                0f, -1f, 0f, 0f, 255f,
+                                0f, 0f, -1f, 0f, 255f,
+                                0f, 0f, 0f, 1f, 0f
+                            )
+                        )
+                    )
+                } else {
+                    null
+                },
+                modifier = Modifier.height(56.dp)
+            )
+            Spacer(Modifier.width(12.dp))
+            Text(
+                text = "MENU",
+                color = m.ink.copy(alpha = alpha),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium,
+                letterSpacing = 3.sp,
+                modifier = Modifier
+                    .weight(1f)
+                    .align(Alignment.CenterVertically)
+            )
+            // The same control that opened the page, in the same place: the
+            // pen-skip bars fold into the pen-skip close as the page arrives,
+            // and unfold as it leaves.
+            MenuMorphButton(
+                ink = m.ink.copy(alpha = alpha),
+                morph = (tMs / 180f).coerceIn(0f, 1f),
+                onClick = onClose
+            )
+        }
+    }
+}
+
+@Composable
+private fun ThemeSection(
+    theme: CalcTheme,
+    alpha: Float,
+    tMs: Int,
+    onPickTheme: (CalcTheme) -> Unit
+) {
+    Column {
+        SectionLabel("THEME", alpha)
+        Row(
+            modifier = Modifier.fillMaxWidth().heightIn(min = 96.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            for ((index, option) in CalcTheme.entries.withIndex()) {
+                GlitchRow(index = index + 1, tMs = tMs, modifier = Modifier.weight(1f)) {
+                    ThemeSwatch(
+                        theme = option,
+                        selected = option == theme,
+                        alpha = alpha,
+                        modifier = Modifier.fillMaxWidth()
+                    ) { onPickTheme(option) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SoundSection(
+    soundMode: SoundMode,
+    alpha: Float,
+    tMs: Int,
+    onPickSound: (SoundMode) -> Unit
+) {
+    val context = LocalContext.current
+    val view = LocalView.current
+    Column {
+        SectionLabel("SOUND", alpha)
+        Row(
+            modifier = Modifier.fillMaxWidth().heightIn(min = 96.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            for ((index, option) in SoundMode.values().withIndex()) {
+                GlitchRow(index = index + 7, tMs = tMs, modifier = Modifier.weight(1f)) {
+                    SoundOption(
+                        mode = option,
+                        selected = option == soundMode,
+                        alpha = alpha,
+                        modifier = Modifier.fillMaxWidth(),
+                        onPick = { onPickSound(option) },
+                        onLongPress = {
+                            Toast.makeText(
+                                context,
+                                KeyFeedback.pressReport(view, context, option),
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ScreenSection(
+    fullScreen: Boolean,
+    alpha: Float,
+    tMs: Int,
+    onToggleFullScreen: () -> Unit
+) {
+    Column {
+        SectionLabel("SCREEN", alpha)
+        GlitchRow(index = 11, tMs = tMs) {
+            // Capped: a switch 500 dp away from its label reads as a stretched bar,
+            // not as a setting. On a phone the cap never comes into play.
+            FullScreenRow(fullScreen, alpha, onToggleFullScreen, Modifier.widthIn(max = 420.dp))
+        }
+    }
+}
+
+@Composable
+private fun AboutSection(alpha: Float, tMs: Int) {
+    val context = LocalContext.current
+    val privacyUrl = stringResource(R.string.privacy_url)
+    Column {
+        SectionLabel("ABOUT", alpha)
+        GlitchRow(index = 12, tMs = tMs) {
+            Column(Modifier.widthIn(max = 420.dp)) {
+                Text(
+                    text = "Collects nothing, asks the phone for vibration only, and " +
+                        "works offline. The privacy policy is one page and says the " +
+                        "same thing in more words.",
+                    color = LocalMenuInk.current.dim.copy(alpha = alpha),
+                    fontSize = 13.sp,
+                    lineHeight = 19.sp
+                )
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "Open the privacy policy",
+                        color = LocalMenuInk.current.ink.copy(alpha = alpha),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .border(1.dp, LocalMenuInk.current.line(0.18f), RoundedCornerShape(10.dp))
+                            .pointerInput(privacyUrl) {
+                                detectTapGestures {
+                                    runCatching {
+                                        context.startActivity(
+                                            Intent(Intent.ACTION_VIEW, Uri.parse(privacyUrl))
+                                        )
+                                    }
+                                }
+                            }
+                            .padding(horizontal = 14.dp, vertical = 9.dp)
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        text = "v${versionName(context)}",
+                        color = LocalMenuInk.current.dim.copy(alpha = alpha),
+                        fontSize = 11.sp,
+                        modifier = Modifier.weight(1f),
+                        textAlign = TextAlign.End
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -473,10 +727,15 @@ private fun SoundOption(
 }
 
 @Composable
-private fun FullScreenRow(on: Boolean, alpha: Float, onToggle: () -> Unit) {
+private fun FullScreenRow(
+    on: Boolean,
+    alpha: Float,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     val m = LocalMenuInk.current
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
             .background(m.wash(0.05f))
@@ -500,18 +759,17 @@ private fun FullScreenRow(on: Boolean, alpha: Float, onToggle: () -> Unit) {
 }
 
 /**
- * A gap that spreads the page on a tall window and is an ordinary gap on a short one.
+ * The space between two sections: a share of the window when the page is given its
+ * height, and nothing at all when the page is only being measured.
  *
- * Weights inside a scrolling column are not allowed - the height would be infinite -
- * so the two cases cannot share one modifier.
+ * Nothing, because the measurement answers one question - do the sections themselves
+ * fit - and the space between them is the first thing the spread gives up when the
+ * answer is nearly yes. Counting it in the measurement made a page that fits with
+ * tighter gaps read as one that does not, which is exactly the portrait window.
  */
 @Composable
-private fun ColumnScope.PageGap(weight: Float, tall: Boolean) {
-    if (tall) {
-        Spacer(Modifier.weight(weight))
-    } else {
-        Spacer(Modifier.height((24 * weight).dp))
-    }
+private fun ColumnScope.SectionBreak(weight: Float, spread: Boolean) {
+    if (spread) Spacer(Modifier.weight(weight)) else Spacer(Modifier.height(0.dp))
 }
 
 @Composable

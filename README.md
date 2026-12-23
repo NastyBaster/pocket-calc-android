@@ -8,6 +8,27 @@ and a home screen icon that changes with the theme.
 It works offline, the only thing it asks the phone for is vibration, and it is small on purpose. The whole
 calculator is about 900 lines of Kotlin, and it is meant to be read.
 
+## What is new in 8.22
+
+The menu works on a phone held sideways, a held delete key clears the screen, and the
+launch gets to the animation sooner.
+
+- The menu is two columns in landscape now: THEME and SOUND on the left, SCREEN and ABOUT
+  on the right. It was one tall column, so on his 360 dp window only THEME and the top of
+  SOUND fitted and the rest was below the fold. In portrait nothing changed.
+- The menu keeps clear of the system bars on every edge, not just the bottom. A phone on
+  its side puts the navigation bar down one side, and which side depends on which way it
+  is turned: turning it one way cut the close mark in half, the other way cut the crest
+  and the section labels. The page's content is inset by the bar's width on both edges,
+  and the background still runs to the edges of the window.
+- Holding the delete key clears the screen, the same end state as AC. A short press still
+  deletes one character, and a held key does not also fire the single delete underneath
+  it. The key click and the pulse are the ones every other key has.
+- The launch spends less time between the tap and the animation: the two sound preloads
+  moved off the trampoline's path to the splash, the app-switcher icon is drawn one frame
+  after the first frame instead of before it, and the animation waits at most 150 ms for
+  its clip instead of 400.
+
 ## What is new in 8.20
 
 The menu takes the theme, the page stops typing behind it, and the app stops vanishing
