@@ -44,9 +44,10 @@ class IconTimingTest {
     }
 
     @Test
-    fun screenOffAndOtherAppsDoNotWrite() {
-        assertFalse(
-            "the screen turning off, or another app taking over, is not the user going anywhere",
+    fun stoppingForAnyReasonWritesTheIcon() {
+        assertTrue(
+            "the icon is written when the app stops being on screen: home, the app " +
+                "switcher, another app taking over, and the back key finishing it",
             LauncherIcon.shouldApplyOnStop(isChangingConfigurations = false, isFinishing = false)
         )
     }
@@ -81,24 +82,25 @@ class IconTimingTest {
     // ---- the shape of the code ----------------------------------------------
 
     @Test
-    fun theScreenWritesTheIconOnlyWhenLeaving() {
+    fun theScreenWritesTheIconOnlyOnTheWayOut() {
         val source = source("MainActivity.kt")
-        val leave = source.indexOf("override fun onUserLeaveHint")
+        val stop = source.indexOf("override fun onStop")
+        val hint = source.indexOf("override fun onUserLeaveHint")
 
-        assertTrue("MainActivity has no onUserLeaveHint", leave > 0)
+        assertTrue("MainActivity has no onStop", stop > 0)
         assertEquals(
-            "the icon is written twice: once from the leave hint, once from onStop",
-            2,
+            "the icon is written once, and it is written from onStop",
+            1,
             Regex("LauncherIcon\\.apply").findAll(source).count()
         )
-        assertFalse(
-            "no icon write may happen in onCreate or in the theme button",
-            source.substring(0, leave).contains("LauncherIcon.apply")
+        assertTrue(
+            "the write belongs to onStop",
+            source.substring(stop).contains("LauncherIcon.apply")
         )
-        assertEquals(
-            "both writes must be in the two leaving callbacks",
-            2,
-            Regex("LauncherIcon\\.apply").findAll(source.substring(leave)).count()
+        assertFalse(
+            "nothing may be written from the leave hint: it fires while the switcher " +
+                "is drawing our card",
+            hint > 0 && source.substring(hint, stop).contains("LauncherIcon.apply")
         )
     }
 

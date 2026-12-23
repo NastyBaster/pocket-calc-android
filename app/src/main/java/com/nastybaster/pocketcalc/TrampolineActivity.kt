@@ -58,8 +58,21 @@ class TrampolineActivity : Activity() {
         // was left in the background and the icon was tapped again), reuse that
         // instance instead of stacking a second, empty one on top of it. Without
         // it, coming back from the launcher would wipe the number being typed.
+        // NEW_TASK, with CLEAR_TOP or SINGLE_TOP: the calculator becomes the root of
+        // its own task, and that task's base intent is the explicit intent below - a
+        // plain activity that no theme ever switches off. It used to be the launcher
+        // intent of the alias, which meant switching the alias disabled the component
+        // the live task's base intent named, at the exact moment the app switcher was
+        // drawing our card. The trampoline has its own task affinity, so this task and
+        // the calculator's are separate, and this one is excluded from the switcher.
+        // CLEAR_TOP|SINGLE_TOP still reuse the calculator if it is already there, so
+        // the number he was typing survives a tap on the icon.
         val intent = Intent(this, MainActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            .addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP
+            )
         startActivity(intent)
         state.calculatorStarted()
 

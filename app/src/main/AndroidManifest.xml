@@ -42,6 +42,8 @@
         <activity
             android:name=".TrampolineActivity"
             android:exported="true"
+            android:taskAffinity="com.nastybaster.pocketcalc.trampoline"
+            android:excludeFromRecents="true"
             android:theme="@style/Theme.PocketCalc.Trampoline" />
 
         <!-- Amber is the default, so it is the one enabled in the manifest:

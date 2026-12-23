@@ -201,15 +201,15 @@ object LauncherIcon {
     /**
      * Whether a stop should write the icon.
      *
-     * Only when the activity is finishing (the back key, if onUserLeaveHint did
-     * not fire first). A stop also happens when the screen turns off, when
-     * another app takes over the screen, and for a configuration change. None of
-     * those is the user going anywhere, so the icon waits and the trampoline's
-     * safety net catches it at the next launch. Writing the package on every
-     * screen-off was also the busiest, least useful moment to do it.
+     * Every real stop, and never a configuration change. It used to be only the stops
+     * that were finishing, with the leave hint covering the rest - but the leave hint
+     * fires the instant he presses recents, which is the one moment the system is
+     * drawing our card, so the write moved here and the leave hint was emptied. The
+     * write itself is cheap and idempotent: plan() is empty when the icon is already in
+     * step, so a screen-off costs one package query and no write.
      */
     fun shouldApplyOnStop(isChangingConfigurations: Boolean, isFinishing: Boolean): Boolean =
-        !isChangingConfigurations && isFinishing
+        !isChangingConfigurations
 
     /** True when that alias is enabled right now. */
     private fun isEnabled(pm: PackageManager, packageName: String, theme: CalcTheme): Boolean =

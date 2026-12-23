@@ -227,9 +227,10 @@ class MainActivity : ComponentActivity() {
      * it.
      */
     override fun onUserLeaveHint() {
+        // Deliberately no icon work here. This callback fires the instant he presses
+        // recents, which is exactly when the system is drawing our card; the alias
+        // switch waits for onStop, one moment later, once the card is built.
         super.onUserLeaveHint()
-        if (!LauncherIcon.shouldApplyOnLeaveHint(isChangingConfigurations)) return
-        LauncherIcon.apply(this, theme.value)
     }
 
     /**
