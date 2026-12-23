@@ -12,6 +12,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.heightIn
@@ -50,6 +51,12 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.util.lerp as lerpF
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
@@ -141,16 +148,6 @@ private val LocalMenuInk = staticCompositionLocalOf { menuInk(CalcTheme.AMBER) }
  */
 internal val LocalSwitchGlide = androidx.compose.runtime.compositionLocalOf<Float?> { null }
 
-/**
- * A hook for the render tests, and nothing else.
- *
- * When it is pinned, it draws the full screen control instead of [Switch]; nothing in
- * the app pins it, so on the phone the switch is the one this file has always drawn.
- * It exists so a proposed shape can be photographed in the real row, at real size,
- * with the row's own title and description, rather than in a strip of its own.
- */
-internal val LocalSwitchControl = androidx.compose.runtime.compositionLocalOf<
-    (@Composable (on: Boolean, alpha: Float, glide: Float) -> Unit)?> { null }
 
 @Composable
 fun MenuOverlay(
@@ -787,8 +784,11 @@ private fun FullScreenRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
             .background(m.wash(0.05f))
-            .pointerInput(on) { detectTapGestures { onToggle() } }
-            .semantics { contentDescription = "Full screen, ${if (on) "on" else "off"}" }
+            // The row is the control: it carries the toggle role and the on/off state,
+            // so TalkBack announces one switch and can activate it, and the touch target
+            // is the whole row rather than the 34 dp mark. The row's own text is merged
+            // into that node, so a screen reader still hears what the setting does.
+            .toggleable(value = on, role = Role.Switch, onValueChange = { onToggle() })
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -804,7 +804,10 @@ private fun FullScreenRow(
                 fontSize = 11.sp
             )
         }
-        Switch(on = on, alpha = alpha)
+        // 48 dp of target around a 34 dp mark: the minimum a finger can be asked to hit.
+        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+            FullScreenMark(on = on, alpha = alpha)
+        }
     }
 }
 
@@ -847,50 +850,97 @@ private fun GlitchRow(
 }
 
 /**
- * The full screen switch.
+ * The full screen control: the row's own corner brackets on a key-shaped container.
  *
- * It used to have no animation at all: the thumb jumped from one end to the other and
- * the track changed colour in the same frame, which on a phone reads as a snap rather
- * than as a switch being thrown. Anton asked for it to glide.
+ * It is not a switch, and it does not report a state by sliding a knob along a track.
+ * It is the full screen mark, and the press is the mark opening: the four corners
+ * travel out along their diagonals to the corners of the container, each leaning as it
+ * goes, each landing on its own beat with a small overshoot, and the container fills
+ * behind them - the same inversion the equals key uses, surface to accent, mark to the
+ * ground colour.
  *
- * So the thumb's position and both colours are one animated fraction now, over 220 ms
- * on a fast-out-slow-in curve: it leaves and arrives gently, which is what makes it
- * read as a physical switch. animateFloatAsState is interruptible by construction -
- * a second tap mid-glide simply retargets the same animation from wherever the thumb
- * is, so a fast double tap looks like a switch being thrown back, not like a broken
- * one.
+ * Four beats 25 ms apart over 240 ms. Close enough that the mark still reads as one
+ * thing, wide enough that the eye can follow them landing one after another. The fill
+ * lags on purpose: it starts at 40 per cent of the throw and is still arriving when the
+ * last corner lands, so the colour follows the shape instead of announcing it.
+ *
+ * animateFloatAsState is interruptible by construction, so a second tap mid-throw
+ * retargets the same animation from wherever the corners have got to.
  */
 @Composable
-private fun Switch(on: Boolean, alpha: Float) {
+private fun FullScreenMark(on: Boolean, alpha: Float) {
     val m = LocalMenuInk.current
+    val p = LocalCalcPalette.current
     val animated by animateFloatAsState(
         targetValue = if (on) 1f else 0f,
-        animationSpec = tween(durationMillis = SwitchGlideMs, easing = FastOutSlowInEasing),
-        label = "fullScreenSwitch"
+        animationSpec = tween(durationMillis = MarkThrowMs, easing = FastOutSlowInEasing),
+        label = "fullScreenMark"
     )
-    val glide = LocalSwitchGlide.current ?: animated
-    val control = LocalSwitchControl.current
-    if (control != null) {
-        control(on, alpha, glide)
-        return
-    }
-    Canvas(Modifier.size(width = 38.dp, height = 22.dp)) {
-        val r = size.height / 2f
+    val t = LocalSwitchGlide.current ?: animated
+    // Paper's raised grey is barely a shade off the ground, so the container nearly
+    // disappeared there; one step deeper keeps it a thing you can see and press.
+    val rest = if (p.isLight) p.util else p.utilHigh
+    Canvas(Modifier.size(MarkSize)) {
+        val fill = markSmooth(markClamp((t - 0.40f) / 0.55f))
         drawRoundRect(
-            color = lerp(m.line(0.16f * alpha), m.accent.copy(alpha = alpha), glide),
-            cornerRadius = CornerRadius(r)
+            color = lerp(rest, m.accent, fill).copy(alpha = alpha),
+            cornerRadius = CornerRadius(MarkCorner.toPx(), MarkCorner.toPx())
         )
-        val knob = r * 0.78f
-        drawCircle(
-            color = lerp(m.line(0.75f * alpha), m.accentInk, glide),
-            radius = knob,
-            center = Offset(r + (size.width - 2f * r) * glide, r)
+        // The bars stay muted until late, so the middle frame is legible against a
+        // container that is still grey; the inversion lands at the end.
+        val ink = lerp(m.dim, m.surface, markSmooth(markClamp((t - 0.55f) / 0.40f))).copy(alpha = alpha)
+        val stroke = 2.dp.toPx()
+        // Top left leads; the rest follow a beat apart.
+        val corners = listOf(
+            Triple(-1, -1, 0f),
+            Triple(1, 1, 25f / MarkThrowMs),
+            Triple(1, -1, 50f / MarkThrowMs),
+            Triple(-1, 1, 75f / MarkThrowMs)
         )
+        for ((sx, sy, delay) in corners) {
+            val u = markClamp((t - delay) / (1f - delay))
+            val travel = markOvershoot(u)
+            val arm = lerpF(3.2.dp.toPx(), 5.dp.toPx(), markClamp(travel))
+            val r = lerpF(4.5.dp.toPx(), 11.dp.toPx(), travel)
+            // A lean that swells through the middle and is gone by the end: the four
+            // brackets turn as they travel, so the middle frame is a turning frame
+            // rather than a small copy of either end. It has to be back to zero at
+            // rest, or the arms would point out past the container's own edge.
+            val turn = (26f * PI.toFloat() / 180f) * sin(PI.toFloat() * u)
+            val cx = size.width / 2f + sx * r
+            val cy = size.height / 2f + sy * r
+            for ((bx, by) in listOf(-sx.toFloat() to 0f, 0f to -sy.toFloat())) {
+                val dx = bx * cos(turn) - by * sin(turn)
+                val dy = bx * sin(turn) + by * cos(turn)
+                drawLine(
+                    color = ink,
+                    start = Offset(cx, cy),
+                    end = Offset(cx + dx * arm, cy + dy * arm),
+                    strokeWidth = stroke,
+                    cap = StrokeCap.Round
+                )
+            }
+        }
     }
 }
 
-/** How long the full screen switch takes to throw. */
-private const val SwitchGlideMs = 220
+/** How long the full screen mark takes to open. */
+private const val MarkThrowMs = 240
+
+/** The container: the keys' corner family, and no taller than the row's text block. */
+private val MarkSize = 34.dp
+private val MarkCorner = 9.dp
+
+private fun markClamp(v: Float) = v.coerceIn(0f, 1f)
+
+private fun markSmooth(v: Float) = v * v * (3f - 2f * v)
+
+/** Eases out and settles about 4 per cent past the mark, so the arrival has some life. */
+private fun markOvershoot(u: Float): Float {
+    val c = 0.7f
+    val w = u - 1f
+    return 1f + (c + 1f) * w * w * w + c * w * w
+}
 
 @Composable
 private fun CloseButton(alpha: Float, onClick: () -> Unit) {
@@ -988,4 +1038,3 @@ private fun rowJitter(index: Int): Float {
 private fun tearRow(i: Int): Float = ((rowJitter(i + 40) + 1f) / 2f).coerceIn(0.05f, 0.95f)
 
 private fun tearBias(i: Int): Float = 0.5f + ((rowJitter(i + 80) + 1f) / 2f)
-
