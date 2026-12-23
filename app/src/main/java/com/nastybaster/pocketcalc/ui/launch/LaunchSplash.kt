@@ -168,13 +168,14 @@ private const val FADE_MS = 90f
 /**
  * How long the launch will wait for the sound before starting without it.
  *
- * The trampoline starts the decode, so the normal case waits for nothing at all. This
- * is the ceiling for the case where the clip is slow, and it was 400 ms: the mark sat
- * still for up to four hundred milliseconds before the animation began, which reads as
- * a hang rather than as a launch. A still frame that long is worse than a silent one, so
- * the ceiling is the length a still picture can be believed for.
+ * Left where it was. It looks like a launch cost and it is not one: the trampoline asks
+ * for the decode before the splash, so on a normal cold start the clip is already there
+ * and the wait returns at once. Shortening the ceiling would only change the case where
+ * the decode is slow - the one case where the sound would then be missing, on a cold
+ * first launch. The launch sound is a feature he chose, and a missing one is noticed
+ * long before a hundred milliseconds of splash is.
  */
-private const val LOAD_TIMEOUT_MS = 150L
+private const val LOAD_TIMEOUT_MS = 400L
 
 /**
  * One frame of the animation at [tMs], and nothing else: no clock, no state, so

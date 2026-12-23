@@ -363,6 +363,7 @@ private fun SingleColumnPage(
             tMs = tMs,
             alpha = alpha,
             headerTop = headerTop,
+            drawCrest = tall,
             onClose = onClose
         )
         ThemeSection(theme, alpha, tMs, onPickTheme)
@@ -447,6 +448,7 @@ private fun MenuHeader(
     tMs: Int,
     alpha: Float,
     headerTop: Dp,
+    drawCrest: Boolean = true,
     onClose: () -> Unit
 ) {
     val m = LocalMenuInk.current
@@ -461,7 +463,12 @@ private fun MenuHeader(
                 .padding(top = headerTop, end = 4.dp),
             verticalAlignment = Alignment.Top
         ) {
-            Image(
+            if (!drawCrest) {
+                // The measuring pass only needs the crest's box, not its pixels: the
+                // image is a fixed 56 dp tall and 83 dp wide, and drawing it twice in one
+                // pass is what the harness showed as a crest at half size.
+                Spacer(Modifier.height(56.dp).width(83.dp))
+            } else Image(
                 painter = painterResource(R.drawable.splash_hold),
                 contentDescription = null,
                 contentScale = ContentScale.Fit,

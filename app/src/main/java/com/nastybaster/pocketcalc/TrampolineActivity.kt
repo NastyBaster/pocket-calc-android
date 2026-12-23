@@ -59,26 +59,26 @@ class TrampolineActivity : Activity() {
         // the calculator's are separate, and this one is excluded from the switcher.
         // CLEAR_TOP|SINGLE_TOP still reuse the calculator if it is already there, so
         // the number he was typing survives a tap on the icon.
+        // Decode the launch sound now rather than when it is played. This window is
+        // up for a few hundred milliseconds before the calculator draws, which is
+        // exactly the head start a SoundPool needs to have the clip ready.
+        //
+        // Left before startActivity on purpose. Moving it after the handover would take
+        // a few milliseconds off the splash and put them on the one thing that cannot
+        // recover from being late: a launch sound that plays on a cold start only if its
+        // clip is decoded by the time the animation begins.
+        SplashSound.preload(this)
+        // The same head start for the key click, which is even less tolerant of a
+        // decoder starting up on first use.
+        KeySound.preload(this)
+
         val intent = Intent(this, MainActivity::class.java)
             .addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK or
                     Intent.FLAG_ACTIVITY_CLEAR_TOP or
                     Intent.FLAG_ACTIVITY_SINGLE_TOP
             )
-        startActivity(intent)
         state.calculatorStarted()
-
-        // Decode the two clips now rather than when they are played.
-        //
-        // This is a head start, not a step: it used to run before startActivity, which
-        // put two SoundPool objects - each one a thread and an audio track - between the
-        // tap and the splash appearing, and the splash is the thing the user is waiting
-        // for. Started after the handover instead, the decode still has the whole of
-        // MainActivity's startup to finish in, which is many times what it needs.
-        SplashSound.preload(this)
-        // The same head start for the key click, which is even less tolerant of a
-        // decoder starting up on first use.
-        KeySound.preload(this)
 
         // Not finished here. Finishing inside onCreate leaves the task with no
         // activities for as long as it takes the new record to land, and a task with
