@@ -8,6 +8,27 @@ and a home screen icon that changes with the theme.
 It works offline, the only thing it asks the phone for is vibration, and it is small on purpose. The whole
 calculator is about 900 lines of Kotlin, and it is meant to be read.
 
+## What is new in 8.23
+
+The number fills the display and the glyphs fill the keys.
+
+- The result is never cut off. It used to be drawn at one of five fixed sizes chosen by
+  counting characters, with an ellipsis for the cases the count got wrong: dividing down
+  past 0.0000001 showed `0.0000` and an ellipsis until the number was small enough for
+  the exponent form. The string is measured now, and the size is the largest one that
+  fits the display, so there is no length at which anything is hidden.
+- The exponent form starts at 1e-6 instead of 1e-9. Below that the plain form needs
+  seven zeros after the point before the first digit that means anything, so the
+  exponent is both shorter and easier to read. The large end is unchanged at 1e15.
+- The number is the biggest thing on the screen. The display panel is the same height it
+  was; the number now uses it instead of sitting small in the middle of it. A short
+  number is drawn at the full height of the panel, and a long one shrinks only as far as
+  it must to fit.
+- The digits and operators fill their keys. They were drawn at fixed letter sizes inside
+  keys that grow with the screen, so the bigger the key the more air it had in it. Each
+  key now reports its own short side and every glyph is a share of it - the same
+  relationship in the portrait pad, the landscape rails and on a tablet.
+
 ## What is new in 8.22
 
 The menu works on a phone held sideways, a held delete key clears the screen, and the

@@ -280,11 +280,23 @@ object Display {
         return (if (negative) "\u2212" else "") + out
     }
 
-    /** A finished number, with thousands grouping and scientific notation at the extremes. */
+    /**
+     * A finished number, with thousands grouping and scientific notation at the extremes.
+     *
+     * The small end used to be 1e-9, which left a gap between about 1e-9 and 1e-5 where
+     * the plain form was written out in full: 0.00000002 is ten characters before the
+     * grouping, too wide for a phone's display, and the display used to cut it off.
+     *
+     * Below 1e-6 the plain form needs seven zeros after the point before the first
+     * digit that means anything, so the exponent form is both shorter and easier to
+     * read, and that is where it starts now. This is a readability rule, not a
+     * fit-the-box trick: the display measures the string and sizes it to fit whatever
+     * this returns, so no threshold here can produce a truncated number.
+     */
     fun number(n: Double): String {
         if (!n.isFinite()) return if (n > 0) "Infinity" else "\u2212Infinity"
         val magnitude = abs(n)
-        if (magnitude != 0.0 && (magnitude >= 1e15 || magnitude < 1e-9)) {
+        if (magnitude != 0.0 && (magnitude >= 1e15 || magnitude < 1e-6)) {
             var exp = String.format(Locale.US, "%.6e", n)
             exp = Regex("(\\.\\d*?)0+e").replace(exp, "$1e")
             exp = exp.replace(".e", "e")

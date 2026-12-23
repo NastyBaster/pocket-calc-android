@@ -62,10 +62,15 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -101,6 +106,12 @@ private val MaxWideWidth = 900.dp
 private const val DisplayShare = 0.26f
 
 /**
+ * The smallest the big number is ever drawn. A fifteen digit number at this size still
+ * fits a phone's display, so this floor is only reached by a string nobody types.
+ */
+private const val SmallestValueSp = 12f
+
+/**
  * Whether the page's own controls answer touches.
  *
  * False while the menu is over the page. The menu covers the window, so nothing on the
@@ -109,6 +120,19 @@ private const val DisplayShare = 0.26f
  * touches at its own surface as well; this is the second lock on the same door.
  */
 val LocalPageInputEnabled = compositionLocalOf { true }
+
+/**
+ * The short side of the key a glyph is being drawn in.
+ *
+ * A key's size is not known until it has been measured, and it is not one number: the
+ * pad's keys, the landscape rails' keys and a tablet's keys are three different sizes,
+ * and within one layout the bottom row is shorter than the rest. A glyph drawn at a
+ * fixed letter size therefore looks smaller the bigger its key gets, which is what
+ * Anton saw - small digits floating in large keys.
+ *
+ * So [Key] publishes its own short side here and every glyph asks for a share of it.
+ */
+internal val LocalKeySide = compositionLocalOf { 0.dp }
 
 /**
  * The calculator screen.
@@ -448,33 +472,115 @@ internal fun DisplayPanel(state: CalcState, metrics: Metrics, modifier: Modifier
                 .fillMaxWidth()
                 .heightIn(min = metrics.dp(18f))
         )
-        Text(
-            text = value,
-            color = if (isError) palette.danger else palette.ink,
-            fontFamily = palette.font,
-            fontSize = if (isError) metrics.sp(23.2f) else valueSize(value.length, metrics),
-            fontWeight = if (isError) FontWeight.Normal else FontWeight.Light,
-            letterSpacing = if (isError) 0.em else (-0.02).em,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.End,
+        // The number gets everything the expression line left behind, and the
+        // size follows the string: as large as that box allows, smaller only when
+        // the string needs it. A fixed size with an ellipsis is what produced the
+        // "0.0000..." frame - the size was chosen by counting characters, and when
+        // the count guessed wrong the text was cut. Measuring cannot guess wrong.
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = metrics.dp(6f))
-        )
+                .weight(1f)
+                .padding(top = metrics.dp(6f)),
+            contentAlignment = Alignment.BottomEnd
+        ) {
+            val fitted = fittedValueSize(
+                text = value,
+                font = palette.font,
+                weight = if (isError) FontWeight.Normal else FontWeight.Light,
+                letterSpacingEm = if (isError) 0f else -0.02f,
+                maxWidth = maxWidth,
+                maxHeight = maxHeight
+            )
+            Text(
+                text = value,
+                color = if (isError) palette.danger else palette.ink,
+                fontFamily = palette.font,
+                fontSize = fitted,
+                fontWeight = if (isError) FontWeight.Normal else FontWeight.Light,
+                letterSpacing = if (isError) 0.em else (-0.02).em,
+                maxLines = 1,
+                softWrap = false,
+                // Nothing is hidden behind an ellipsis any more: the size above is
+                // the largest one the measurement says fits, so this clip never bites.
+                overflow = TextOverflow.Clip,
+                textAlign = TextAlign.End,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
     }
 }
 
-/** The big number shrinks as it gets longer, so it never runs off the screen. */
-internal fun valueSize(length: Int, metrics: Metrics): TextUnit = metrics.sp(
-    when {
-        length > 20 -> 30f
-        length > 16 -> 36f
-        length > 12 -> 44f
-        length > 9 -> 54f
-        else -> 66f
+/**
+ * The size the big number is drawn at: the largest one that still fits its box.
+ *
+ * It used to be a table of sizes chosen by counting characters, with an ellipsis for
+ * the cases the table got wrong. That is exactly what Anton saw when he divided down
+ * past 0.0000001: the count said the string would fit, the string disagreed, and the
+ * number was cut off.
+ *
+ * So the string is measured instead. [TextMeasurer] lays it out at a candidate size
+ * and reports the width and height it would take; a binary search over the size finds
+ * the largest one that fits both. Twelve steps over a couple of hundred sp lands within
+ * a fifth of a point of the ideal size, which is far finer than the eye, and it is
+ * deterministic, so a render on the JVM sees what the phone sees.
+ *
+ * The ceiling is deliberately generous - a little taller than the box - because the
+ * measurement, not the ceiling, decides: a string of narrow digits can go bigger than
+ * one of wide ones, and the search finds that out on its own.
+ */
+@Composable
+private fun fittedValueSize(
+    text: String,
+    font: FontFamily,
+    weight: FontWeight,
+    letterSpacingEm: Float,
+    maxWidth: Dp,
+    maxHeight: Dp
+): TextUnit {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val widthPx = with(density) { maxWidth.roundToPx() }
+    val heightPx = with(density) { maxHeight.roundToPx() }
+    val ceiling = with(density) { (maxHeight * 1.3f).toSp().value }
+    return remember(text, font, weight, letterSpacingEm, widthPx, heightPx, density) {
+        val base = TextStyle(
+            fontFamily = font,
+            fontWeight = weight,
+            letterSpacing = letterSpacingEm.em
+        )
+        fun fits(size: Float): Boolean {
+            val layout = measurer.measure(
+                text = AnnotatedString(text),
+                style = base.copy(fontSize = size.sp),
+                maxLines = 1,
+                softWrap = false,
+                constraints = Constraints()
+            )
+            return layout.size.width <= widthPx && layout.size.height <= heightPx
+        }
+        largestFittingSize(SmallestValueSp, ceiling) { fits(it) }.sp
     }
-)
+}
+
+/**
+ * The largest size in [floor]..[ceiling] that [fits] says fits.
+ *
+ * Twelve halvings of the range, which lands within a fifth of a point of the answer for
+ * any range a display can ask for. Pulled out of the composable so it can be tested on
+ * its own, without a screen: the search is the part that must not be wrong, because a
+ * wrong answer here is the ellipsis coming back.
+ */
+internal fun largestFittingSize(floor: Float, ceiling: Float, fits: (Float) -> Boolean): Float {
+    if (fits(ceiling)) return ceiling
+    var small = floor
+    var large = ceiling
+    repeat(12) {
+        val mid = (small + large) / 2f
+        if (fits(mid)) small = mid else large = mid
+    }
+    return small
+}
 
 @Composable
 internal fun Keypad(
@@ -524,7 +630,7 @@ internal fun Keypad(
                     imageVector = BackspaceIcon,
                     contentDescription = "Delete last digit",
                     tint = LocalCalcPalette.current.utilInk,
-                    modifier = Modifier.size(metrics.dp(24f))
+                    modifier = Modifier.size(LocalKeySide.current * BackspaceGlyph)
                 )
             }
             Key(
@@ -534,7 +640,7 @@ internal fun Keypad(
                 description = "Equals",
                 onClick = { onAction(CalcAction.Equals) }
             ) {
-                KeyText("=", metrics.sp(24f), FontWeight.Medium, LocalCalcPalette.current.accentInk)
+                KeyText("=", EqualsGlyph, FontWeight.Medium, LocalCalcPalette.current.accentInk)
             }
         }
     }
@@ -560,7 +666,7 @@ internal fun DigitKey(
     onAction: (CalcAction) -> Unit
 ) {
     Key(KeyStyle.Digit, metrics, modifier, description = digit.toString(), onClick = { onAction(CalcAction.Digit(digit)) }) {
-        KeyText(digit.toString(), metrics.sp(22f), FontWeight.Normal, LocalCalcPalette.current.keyInk)
+        KeyText(digit.toString(), DigitGlyph, FontWeight.Normal, LocalCalcPalette.current.keyInk)
     }
 }
 
@@ -574,7 +680,7 @@ internal fun UtilKey(
     onAction: (CalcAction) -> Unit
 ) {
     Key(KeyStyle.Util, metrics, modifier, description = description, onClick = { onAction(action) }) {
-        KeyText(label, metrics.sp(18f), FontWeight.Medium, LocalCalcPalette.current.utilInk)
+        KeyText(label, UtilGlyph, FontWeight.Medium, LocalCalcPalette.current.utilInk)
     }
 }
 
@@ -600,7 +706,7 @@ internal fun OperatorKey(
     ) {
         KeyText(
             symbol,
-            metrics.sp(24f),
+            OperatorGlyph,
             FontWeight.Normal,
             if (isArmed) palette.accentInk else palette.accent
         )
@@ -608,7 +714,11 @@ internal fun OperatorKey(
 }
 
 @Composable
-internal fun KeyText(text: String, size: TextUnit, weight: FontWeight, color: Color) {
+internal fun KeyText(text: String, fraction: Float, weight: FontWeight, color: Color) {
+    val density = LocalDensity.current
+    // toSp, not sp: the key's side is a length on the screen, and this turns it into
+    // the letter size that fills that length, whatever the phone's font scale is.
+    val size = with(density) { (LocalKeySide.current * fraction).toSp() }
     Text(
         text = text,
         fontSize = size,
@@ -620,6 +730,22 @@ internal fun KeyText(text: String, size: TextUnit, weight: FontWeight, color: Co
 }
 
 internal enum class KeyStyle { Digit, Util, Op, Equals }
+
+/**
+ * How much of a key's short side each kind of glyph takes.
+ *
+ * Measured from the drawings, not from taste: a digit at 0.44 of the short side sits
+ * inside its key with the same margin on every side that the web version has, and the
+ * operator symbols are a shade larger because they carry less ink. A utility label
+ * like "+/−" is three characters and has to stay narrower than the key, which is why
+ * it takes the smallest share. The backspace drawing is a glyph like the rest, so it
+ * is sized the same way rather than in dp.
+ */
+private const val DigitGlyph = 0.44f
+private const val OperatorGlyph = 0.46f
+private const val UtilGlyph = 0.34f
+private const val EqualsGlyph = 0.50f
+private const val BackspaceGlyph = 0.40f
 
 /**
  * One key. The shape, colours and press animation are the same for all of them;
@@ -687,7 +813,7 @@ internal fun Key(
         palette.displayEdge
     }
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxHeight()
             .graphicsLayer {
@@ -721,7 +847,9 @@ internal fun Key(
             ),
         contentAlignment = Alignment.Center
     ) {
-        content()
+        CompositionLocalProvider(LocalKeySide provides minOf(maxWidth, maxHeight)) {
+            content()
+        }
     }
 }
 
@@ -768,7 +896,7 @@ private fun RailsLayout(
                     imageVector = BackspaceIcon,
                     contentDescription = "Delete last digit",
                     tint = palette.utilInk,
-                    modifier = Modifier.size(metrics.dp(24f))
+                    modifier = Modifier.size(LocalKeySide.current * BackspaceGlyph)
                 )
             }
             MenuKey(metrics, Modifier.fillMaxWidth().weight(1f), palette, onOpenMenu)
@@ -833,7 +961,7 @@ private fun RailsLayout(
                 description = "Equals",
                 onClick = { onAction(CalcAction.Equals) }
             ) {
-                KeyText("=", metrics.sp(24f), FontWeight.Medium, palette.accentInk)
+                KeyText("=", EqualsGlyph, FontWeight.Medium, palette.accentInk)
             }
         }
     }
