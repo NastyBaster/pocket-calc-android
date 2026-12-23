@@ -316,7 +316,7 @@ fun MenuOverlay(
 private val ColumnGap = 32.dp
 
 /** The gap between two sections in one column of a landscape page. */
-private val SectionGap = 18.dp
+private val SectionGap = 8.dp
 
 /** Slot ids for the measured layouts: the compact one, the spread one, the two columns. */
 private const val COMPACT_SLOT = "menu-compact"
@@ -364,6 +364,7 @@ private fun SingleColumnPage(
             alpha = alpha,
             headerTop = headerTop,
             drawCrest = tall,
+            crestHeight = if (tall) 56.dp else 44.dp,
             onClose = onClose
         )
         ThemeSection(theme, alpha, tMs, onPickTheme)
@@ -411,6 +412,7 @@ private fun TwoColumnPage(
             tMs = tMs,
             alpha = alpha,
             headerTop = headerTop,
+            crestHeight = 44.dp,
             onClose = onClose
         )
         Row(
@@ -421,8 +423,10 @@ private fun TwoColumnPage(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(SectionGap)
             ) {
-                ThemeSection(theme, alpha, tMs, onPickTheme)
-                SoundSection(soundMode, alpha, tMs, onPickSound)
+                // Tighter rows than the portrait page: 360 dp of height is the budget
+                // and the two columns have to land inside it, not scroll.
+                ThemeSection(theme, alpha, tMs, onPickTheme, rowMin = 82.dp)
+                SoundSection(soundMode, alpha, tMs, onPickSound, rowMin = 82.dp)
             }
             Column(
                 modifier = Modifier.weight(1f),
@@ -449,6 +453,7 @@ private fun MenuHeader(
     alpha: Float,
     headerTop: Dp,
     drawCrest: Boolean = true,
+    crestHeight: Dp = 56.dp,
     onClose: () -> Unit
 ) {
     val m = LocalMenuInk.current
@@ -467,7 +472,7 @@ private fun MenuHeader(
                 // The measuring pass only needs the crest's box, not its pixels: the
                 // image is a fixed 56 dp tall and 83 dp wide, and drawing it twice in one
                 // pass is what the harness showed as a crest at half size.
-                Spacer(Modifier.height(56.dp).width(83.dp))
+                Spacer(Modifier.height(crestHeight).width(crestHeight * 83f / 56f))
             } else Image(
                 painter = painterResource(R.drawable.splash_hold),
                 contentDescription = null,
@@ -492,7 +497,7 @@ private fun MenuHeader(
                 } else {
                     null
                 },
-                modifier = Modifier.height(56.dp)
+                modifier = Modifier.height(crestHeight)
             )
             Spacer(Modifier.width(12.dp))
             Text(
@@ -522,12 +527,13 @@ private fun ThemeSection(
     theme: CalcTheme,
     alpha: Float,
     tMs: Int,
-    onPickTheme: (CalcTheme) -> Unit
+    onPickTheme: (CalcTheme) -> Unit,
+    rowMin: Dp = 96.dp
 ) {
     Column {
         SectionLabel("THEME", alpha)
         Row(
-            modifier = Modifier.fillMaxWidth().heightIn(min = 96.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = rowMin),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -550,14 +556,15 @@ private fun SoundSection(
     soundMode: SoundMode,
     alpha: Float,
     tMs: Int,
-    onPickSound: (SoundMode) -> Unit
+    onPickSound: (SoundMode) -> Unit,
+    rowMin: Dp = 96.dp
 ) {
     val context = LocalContext.current
     val view = LocalView.current
     Column {
         SectionLabel("SOUND", alpha)
         Row(
-            modifier = Modifier.fillMaxWidth().heightIn(min = 96.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = rowMin),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -753,7 +760,9 @@ private fun FullScreenRow(
     ) {
         FullScreenGlyph(ink = m.ink.copy(alpha = alpha), modifier = Modifier.size(24.dp))
         Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
+        // The gap before the switch. Without it the subtitle wraps to the switch's own
+        // edge and, at a slightly different width, runs under it.
+        Column(Modifier.weight(1f).padding(end = 14.dp)) {
             Text(text = "Full screen", color = m.ink.copy(alpha = alpha), fontSize = 15.sp)
             Text(
                 text = "Hides the status bar. The navigation buttons stay.",
