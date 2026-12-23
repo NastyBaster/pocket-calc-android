@@ -447,19 +447,70 @@ internal fun Header(
             .padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            text = "POCKET CALCULATOR",
-            color = palette.inkDim,
-            fontSize = metrics.sp(12f),
-            fontWeight = FontWeight.Medium,
-            letterSpacing = 0.09.em,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
-        )
+        BoxWithConstraints(modifier = Modifier.weight(1f)) {
+            // The title follows the system text size, but only so far: past the cap it
+            // stops growing, and if it still does not fit the space it is drawn smaller
+            // rather than cut off with an ellipsis. At 2.0 it used to read
+            // "POCKET CALCULAT..." beside the menu button.
+            Text(
+                text = "POCKET CALCULATOR",
+                color = palette.inkDim,
+                fontSize = titleSize(maxWidth),
+                fontWeight = FontWeight.Medium,
+                letterSpacing = 0.09.em,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Clip,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
         MenuButton(ink = palette.inkDim, onClick = onOpenMenu, glyph = menuGlyph, tearPhase = menuTear)
     }
 }
+
+/**
+ * The size the title is drawn at.
+ *
+ * It used to be a plain 12 sp, which meant the system text size setting doubled it at
+ * 2.0 and the label was truncated to "POCKET CALCULAT..." beside the menu button.
+ *
+ * Now it grows with the setting up to [TitleFontScaleCap] and no further, and it is
+ * measured into the width it actually has, so a narrow window draws it smaller instead
+ * of cutting it. Converting through dp and back is what applies the cap: the dp value
+ * carries the growth, and toSp divides the real font scale back out.
+ */
+@Composable
+private fun titleSize(maxWidth: Dp): TextUnit {
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    val capped = density.fontScale.coerceAtMost(TitleFontScaleCap)
+    val ceiling = with(density) { (TitleBaseDp * capped).toSp().value }
+    val floor = with(density) { (TitleFloorDp * capped).toSp().value }
+    val widthPx = with(density) { (maxWidth * 0.99f).roundToPx() }
+    return remember(widthPx, ceiling, floor, density) {
+        val style = TextStyle(fontWeight = FontWeight.Medium, letterSpacing = 0.09f.em)
+        fun fits(size: Float): Boolean = !measurer.measure(
+            text = AnnotatedString(Title),
+            style = style.copy(fontSize = size.sp),
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Clip,
+            constraints = Constraints(maxWidth = widthPx)
+        ).didOverflowWidth
+        largestFittingSize(floor, ceiling, ::fits).sp
+    }
+}
+
+private const val Title = "POCKET CALCULATOR"
+
+/** The title's size on a 400 by 800 phone, before the system text size is applied. */
+private val TitleBaseDp = 12.dp
+
+/** How small the title may be drawn before it is better to let it run out of space. */
+private val TitleFloorDp = 8.dp
+
+/** How far the title follows the system text size. Past this it stops growing. */
+private const val TitleFontScaleCap = 1.3f
 
 @Composable
 internal fun DisplayPanel(state: CalcState, metrics: Metrics, modifier: Modifier = Modifier) {
@@ -657,16 +708,19 @@ private fun fittedPair(
 /**
  * The largest size in [floor]..[ceiling] that [fits] says fits.
  *
- * Twelve halvings of the range, which lands within a fifth of a point of the answer for
- * any range a display can ask for. Pulled out of the composable so it can be tested on
- * its own, without a screen: the search is the part that must not be wrong, because a
- * wrong answer here is the ellipsis coming back.
+ * Eight halvings of the range, which lands within about half a point of the answer for
+ * any range a display can ask for - below what the eye or a pixel can tell. Twelve was
+ * finer than anything the screen can show, and every extra step is another text
+ * measurement on the frame that draws it, which is a cost paid on every keypress.
+ * Pulled out of the composable so it can be tested on its own, without a screen: the
+ * search is the part that must not be wrong, because a wrong answer here is the
+ * ellipsis coming back.
  */
 internal fun largestFittingSize(floor: Float, ceiling: Float, fits: (Float) -> Boolean): Float {
     if (fits(ceiling)) return ceiling
     var small = floor
     var large = ceiling
-    repeat(12) {
+    repeat(8) {
         val mid = (small + large) / 2f
         if (fits(mid)) small = mid else large = mid
     }
@@ -1095,6 +1149,10 @@ private fun MenuKey(metrics: Metrics, modifier: Modifier, palette: CalcPalette, 
         clickSound = false,
         onClick = onOpenMenu
     ) {
+        // Both parts are a share of the key they sit in, like every other glyph, so the
+        // column cannot grow out of a short key: at fontScale 2.0 the word used to be
+        // pushed through the bottom edge of the rail's last key.
+        val side = LocalKeySide.current
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
@@ -1102,13 +1160,19 @@ private fun MenuKey(metrics: Metrics, modifier: Modifier, palette: CalcPalette, 
             MenuButton(
                 ink = palette.utilInk,
                 onClick = onOpenMenu,
-                modifier = Modifier.size(metrics.dp(26f))
+                modifier = Modifier.size(side * 0.42f)
             )
-            Spacer(Modifier.height(metrics.dp(5f)))
+            Spacer(Modifier.height(side * 0.06f))
             Text(
                 text = "MENU",
                 color = palette.inkDim,
-                fontSize = metrics.sp(8.5f),
+                // dp, not sp: this label lives inside a key whose height is fixed, and
+                // at 2.0 the word grew out of the bottom of it. The line height has to be
+                // said out loud too - left to the text style it is in sp and doubles with
+                // the setting, which pushes the word out of the key even when the glyphs
+                // themselves have stopped growing.
+                fontSize = with(LocalDensity.current) { (side * 0.14f).toSp() },
+                lineHeight = with(LocalDensity.current) { (side * 0.14f).toSp() },
                 fontWeight = FontWeight.Medium,
                 letterSpacing = 0.1.em,
                 maxLines = 1

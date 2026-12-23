@@ -50,6 +50,9 @@ class FontScalePortraitTest {
     fun atThirteen() = shot("fontscale-portrait-1.3", 1.3f)
 
     @Test
+    fun atOne() = shot("fontscale-portrait-1.0", 1.0f)
+
+    @Test
     fun atEightyFive() = shot("fontscale-portrait-0.85", 0.85f)
 
     @Test
@@ -90,6 +93,9 @@ class FontScaleLandscapeTest {
 
     @Test
     fun atThirteen() = shot("fontscale-landscape-1.3", 1.3f)
+
+    @Test
+    fun atOne() = shot("fontscale-landscape-1.0", 1.0f)
 
     @Test
     fun atEightyFive() = shot("fontscale-landscape-0.85", 0.85f)

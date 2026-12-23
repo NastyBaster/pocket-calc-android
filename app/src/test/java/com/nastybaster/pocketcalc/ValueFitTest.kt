@@ -22,9 +22,16 @@ class ValueFitTest {
     @Test
     fun picksTheLargestSizeThatFits() {
         val room = 600f
-        val size = largestFittingSize(floor = 12f, ceiling = 200f, fits = line(room))
+        val floor = 12f
+        val ceiling = 200f
+        val size = largestFittingSize(floor = floor, ceiling = ceiling, fits = line(room))
         assertTrue("$size should fit", size * 6f <= room)
-        assertTrue("$size leaves more than a point unused", (size + 0.5f) * 6f > room)
+        // Eight halvings over the range, so the answer is within one step of the true
+        // maximum: half a point on a display-sized range, which is finer than a pixel.
+        // This is the precision the search promises, and it is the thing to hold it to.
+        val step = (ceiling - floor) / 256f
+        val best = room / 6f
+        assertTrue("$size is more than one step below the true maximum $best", size >= best - step - 0.01f)
     }
 
     @Test

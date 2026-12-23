@@ -2,7 +2,6 @@ package com.nastybaster.pocketcalc.ui
 
 import android.content.Intent
 import android.net.Uri
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.Canvas
@@ -559,8 +558,6 @@ private fun SoundSection(
     onPickSound: (SoundMode) -> Unit,
     rowMin: Dp = 96.dp
 ) {
-    val context = LocalContext.current
-    val view = LocalView.current
     Column {
         SectionLabel("SOUND", alpha)
         Row(
@@ -576,13 +573,14 @@ private fun SoundSection(
                         alpha = alpha,
                         modifier = Modifier.fillMaxWidth(),
                         onPick = { onPickSound(option) },
-                        onLongPress = {
-                            Toast.makeText(
-                                context,
-                                KeyFeedback.pressReport(view, context, option),
-                                Toast.LENGTH_LONG
-                            ).show()
-                        }
+                        // The long-press haptic report used to live here. It printed the
+                        // phone's own name and a haptic trace in a toast, which is a
+                        // diagnostic rather than something a person should meet while
+                        // changing the sound mode. KeyFeedback.pressReport and
+                        // KeyFeedback.describe are still in the codebase for the next time
+                        // the question "can this phone reach its motor at all" comes up;
+                        // hooking them to a long press again is how to ask it.
+                        onLongPress = {}
                     )
                 }
             }
