@@ -364,7 +364,7 @@ private fun SingleColumnPage(
             alpha = alpha,
             headerTop = headerTop,
             drawCrest = tall,
-            crestHeight = if (tall) 56.dp else 44.dp,
+            crestHeight = if (tall) 56.dp else 36.dp,
             onClose = onClose
         )
         ThemeSection(theme, alpha, tMs, onPickTheme)
@@ -412,7 +412,7 @@ private fun TwoColumnPage(
             tMs = tMs,
             alpha = alpha,
             headerTop = headerTop,
-            crestHeight = 44.dp,
+            crestHeight = 36.dp,
             onClose = onClose
         )
         Row(
@@ -425,8 +425,8 @@ private fun TwoColumnPage(
             ) {
                 // Tighter rows than the portrait page: 360 dp of height is the budget
                 // and the two columns have to land inside it, not scroll.
-                ThemeSection(theme, alpha, tMs, onPickTheme, rowMin = 82.dp)
-                SoundSection(soundMode, alpha, tMs, onPickSound, rowMin = 82.dp)
+                ThemeSection(theme, alpha, tMs, onPickTheme, rowMin = 76.dp)
+                SoundSection(soundMode, alpha, tMs, onPickSound, rowMin = 76.dp)
             }
             Column(
                 modifier = Modifier.weight(1f),
