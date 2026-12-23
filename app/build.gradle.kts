@@ -41,7 +41,13 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // On, and it matters: a debug build runs every class through the
+            // interpreter, opens six compressed DEX files out of the APK at start,
+            // and verifies classes the first time it touches them. The 8.24 trace
+            // measured 729 ms of the launch in opening APK code and 1,393 ms in the
+            // first Compose traversal, both of which a shrunk, dexopt-able build cuts.
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             if (hasKeystore) signingConfig = signingConfigs.getByName("release")
         }
