@@ -433,7 +433,7 @@ private fun TwoColumnPage(
                 verticalArrangement = Arrangement.spacedBy(SectionGap)
             ) {
                 ScreenSection(fullScreen, alpha, tMs, onToggleFullScreen)
-                AboutSection(alpha, tMs)
+                AboutSection(alpha, tMs, lineHeight = 17.sp)
             }
         }
     }
@@ -608,7 +608,7 @@ private fun ScreenSection(
 }
 
 @Composable
-private fun AboutSection(alpha: Float, tMs: Int) {
+private fun AboutSection(alpha: Float, tMs: Int, lineHeight: androidx.compose.ui.unit.TextUnit = 19.sp) {
     val context = LocalContext.current
     val privacyUrl = stringResource(R.string.privacy_url)
     Column {
@@ -621,7 +621,7 @@ private fun AboutSection(alpha: Float, tMs: Int) {
                         "same thing in more words.",
                     color = LocalMenuInk.current.dim.copy(alpha = alpha),
                     fontSize = 13.sp,
-                    lineHeight = 19.sp
+                    lineHeight = lineHeight
                 )
                 Spacer(Modifier.height(10.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
