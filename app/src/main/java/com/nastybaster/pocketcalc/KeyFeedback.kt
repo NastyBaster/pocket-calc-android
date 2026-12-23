@@ -5,6 +5,7 @@ import android.content.pm.ApplicationInfo
 import android.util.Log
 import android.os.Build
 import android.view.HapticFeedbackConstants
+import android.view.SoundEffectConstants
 import android.view.View
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -78,7 +79,7 @@ object KeyFeedback {
             // hears it. Silence is the only mode with no feedback at all.
             SoundMode.SOUND -> {
                 haptic(view, context, KEY_MS)
-                KeySound.play(context)
+                click(view, context)
             }
             SoundMode.VIBRO -> haptic(view, context, KEY_MS)
             SoundMode.SILENCE -> Unit
@@ -89,6 +90,29 @@ object KeyFeedback {
         if (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) {
             Log.d("KeyFeedback", "press dispatched in ${(System.nanoTime() - started) / 1000} us")
         }
+    }
+
+    /**
+     * The click, on the platform's own key-click path.
+     *
+     * This is what the system keyboard does: the view asks the platform for
+     * SoundEffectConstants.CLICK and the system plays it from a track it already has
+     * open. It is the shortest route a key sound can take through this app, and it is
+     * the one that has been tuned by the vendor for its own dialer and keyboard.
+     *
+     * The SoundPool it replaces was preloaded and cheap to call, but every click still
+     * crossed into the media audio stack and waited there, which is why the hand felt
+     * the key before the ear heard it.
+     *
+     * Silence is honoured before this is reached - [press] reads the mode first - so
+     * this never makes a sound the user turned off. The trade, and it is real: the
+     * click now also follows the phone's own touch-sound setting and the system's
+     * effect volume, because that is the track it plays on. A phone with touch sounds
+     * switched off system-wide will not click even in Sound mode.
+     */
+    private fun click(view: View, context: Context) {
+        if (!AppAudio.isAudible(context)) return
+        view.playSoundEffect(SoundEffectConstants.CLICK)
     }
 
     /**

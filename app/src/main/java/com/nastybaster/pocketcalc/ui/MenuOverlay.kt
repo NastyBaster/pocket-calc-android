@@ -4,6 +4,9 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -47,6 +50,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -127,6 +131,15 @@ private fun menuInk(theme: CalcTheme): MenuInk {
 }
 
 private val LocalMenuInk = staticCompositionLocalOf { menuInk(CalcTheme.AMBER) }
+
+/**
+ * Pins the full screen switch halfway, for a render.
+ *
+ * A still picture cannot catch an animation that starts when a finger taps, so the one
+ * way to show the halfway state is to say what it is. Null everywhere except in the
+ * render that asks for it, so the app never sees this.
+ */
+internal val LocalSwitchGlide = androidx.compose.runtime.compositionLocalOf<Float?> { null }
 
 @Composable
 fun MenuOverlay(
@@ -822,23 +835,46 @@ private fun GlitchRow(
     Box(modifier.offset(x = shift.dp)) { content() }
 }
 
+/**
+ * The full screen switch.
+ *
+ * It used to have no animation at all: the thumb jumped from one end to the other and
+ * the track changed colour in the same frame, which on a phone reads as a snap rather
+ * than as a switch being thrown. Anton asked for it to glide.
+ *
+ * So the thumb's position and both colours are one animated fraction now, over 220 ms
+ * on a fast-out-slow-in curve: it leaves and arrives gently, which is what makes it
+ * read as a physical switch. animateFloatAsState is interruptible by construction -
+ * a second tap mid-glide simply retargets the same animation from wherever the thumb
+ * is, so a fast double tap looks like a switch being thrown back, not like a broken
+ * one.
+ */
 @Composable
 private fun Switch(on: Boolean, alpha: Float) {
     val m = LocalMenuInk.current
+    val animated by animateFloatAsState(
+        targetValue = if (on) 1f else 0f,
+        animationSpec = tween(durationMillis = SwitchGlideMs, easing = FastOutSlowInEasing),
+        label = "fullScreenSwitch"
+    )
+    val glide = LocalSwitchGlide.current ?: animated
     Canvas(Modifier.size(width = 38.dp, height = 22.dp)) {
         val r = size.height / 2f
         drawRoundRect(
-            color = if (on) m.accent.copy(alpha = alpha) else m.line(0.16f * alpha),
+            color = lerp(m.line(0.16f * alpha), m.accent.copy(alpha = alpha), glide),
             cornerRadius = CornerRadius(r)
         )
         val knob = r * 0.78f
         drawCircle(
-            color = if (on) m.accentInk else m.line(0.75f * alpha),
+            color = lerp(m.line(0.75f * alpha), m.accentInk, glide),
             radius = knob,
-            center = Offset(if (on) size.width - r else r, r)
+            center = Offset(r + (size.width - 2f * r) * glide, r)
         )
     }
 }
+
+/** How long the full screen switch takes to throw. */
+private const val SwitchGlideMs = 220
 
 @Composable
 private fun CloseButton(alpha: Float, onClick: () -> Unit) {
