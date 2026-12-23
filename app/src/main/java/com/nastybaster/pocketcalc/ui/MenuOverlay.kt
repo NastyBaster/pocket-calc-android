@@ -362,6 +362,7 @@ private fun SingleColumnPage(
             tMs = tMs,
             alpha = alpha,
             headerTop = headerTop,
+            closeMorph = (tMs / 180f).coerceIn(0f, 1f),
             drawCrest = tall,
             crestHeight = if (tall) 56.dp else 36.dp,
             onClose = onClose
@@ -411,6 +412,8 @@ private fun TwoColumnPage(
             tMs = tMs,
             alpha = alpha,
             headerTop = headerTop,
+            // Already an X: no fold on the two-column page, at any moment.
+            closeMorph = 1f,
             crestHeight = 36.dp,
             onClose = onClose
         )
@@ -451,6 +454,15 @@ private fun MenuHeader(
     tMs: Int,
     alpha: Float,
     headerTop: Dp,
+    /**
+     * How far the close control has folded from the bars into the X.
+     *
+     * Portrait gets the fold as the page arrives. The two-column page does not: on a
+     * phone held sideways the header is already tight and the fold read as a flicker
+     * in the corner of the eye rather than as the page opening, so there the control
+     * is simply the X from the first frame.
+     */
+    closeMorph: Float,
     drawCrest: Boolean = true,
     crestHeight: Dp = 56.dp,
     onClose: () -> Unit
@@ -514,7 +526,7 @@ private fun MenuHeader(
             // and unfold as it leaves.
             MenuMorphButton(
                 ink = m.ink.copy(alpha = alpha),
-                morph = (tMs / 180f).coerceIn(0f, 1f),
+                morph = closeMorph,
                 onClick = onClose
             )
         }
