@@ -108,6 +108,35 @@ class DisplayFitTest {
     @Test
     fun longestPaper() = shot("display-longest-paper", CalcTheme.PAPER, longest())
 
+    /** A long pending operation, to prove the small line is not cut off either. */
+    private fun longExpression(): CalcState {
+        var state = CalcState()
+        for (digit in "1234567890") state = state.reduce(CalcAction.Digit(digit))
+        state = state.reduce(CalcAction.Op(Operator.ADD))
+        return state.reduce(CalcAction.Digit('5'))
+    }
+
+    /**
+     * The longest number on screen with an operation pending, which is the case where the
+     * two sizes could cross: the number is squeezed by the width, so the small line has to
+     * give way to keep the number the bigger of the two.
+     */
+    private fun longestWithExpression() = CalcState(
+        entry = "123456789012345",
+        acc = 1.0,
+        op = Operator.ADD
+    )
+
+    @Test
+    fun longExpressionAmber() = shot("display-long-expression-amber", CalcTheme.AMBER, longExpression())
+
+    @Test
+    fun longExpressionPaper() = shot("display-long-expression-paper", CalcTheme.PAPER, longExpression())
+
+    @Test
+    fun longestWithExpressionAmber() =
+        shot("display-longest-with-expression-amber", CalcTheme.AMBER, longestWithExpression())
+
     @Test
     fun shortNumberAmber() = shot("display-short-number-amber", CalcTheme.AMBER, shortNumber())
 
@@ -142,6 +171,18 @@ class DisplayFitLandscapeTest {
         PocketCalcTheme(CalcTheme.AMBER) {
             CalcScreen(
                 state = CalcState(entry = "0.000000123456"),
+                theme = CalcTheme.AMBER,
+                onAction = {},
+                onOpenMenu = {}
+            )
+        }
+    }
+
+    @Test
+    fun pendingOperationAmber() = paparazzi.snapshot(name = "display-landscape-pending-amber") {
+        PocketCalcTheme(CalcTheme.AMBER) {
+            CalcScreen(
+                state = CalcState(entry = "3", acc = 48500.0, op = Operator.MULTIPLY),
                 theme = CalcTheme.AMBER,
                 onAction = {},
                 onOpenMenu = {}

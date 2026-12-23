@@ -8,6 +8,22 @@ and a home screen icon that changes with the theme.
 It works offline, the only thing it asks the phone for is vibration, and it is small on purpose. The whole
 calculator is about 900 lines of Kotlin, and it is meant to be read.
 
+## What is new in 8.24
+
+The pending operation above the number is readable now.
+
+- It was a fixed 14.4 sp, which on a phone is a line you have to look for. It takes a
+  real share of the display box now - about three times its old size - and the number
+  pays for that out of its own height, which is the trade he asked for.
+- The two lines are sized as a pair rather than separately. The number stays at least
+  1.7 times the line above it at every length: when a long value is squeezed by the
+  width, the small line drops to keep the order instead of the label becoming the
+  biggest thing on the display.
+- Neither line is cut off. Both are measured inside the width they are drawn in and
+  asked whether they had to overflow it, which is a stricter question than comparing an
+  unconstrained width: a string that measured a hair too wide used to be clipped at the
+  edge instead of being shrunk.
+
 ## What is new in 8.23
 
 The number fills the display and the glyphs fill the keys.

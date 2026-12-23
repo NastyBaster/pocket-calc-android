@@ -112,6 +112,29 @@ private const val DisplayShare = 0.26f
 private const val SmallestValueSp = 12f
 
 /**
+ * How much of the display's text box the small line above the number may take when
+ * there is something on it.
+ *
+ * It used to be a fixed 14.4 sp, which on a phone is a line you have to look for: he
+ * could not read the pending operation at all. The box is tall and the number is drawn
+ * to fit whatever is left, so the small line can have real room and the number pays for
+ * it - which is the trade he asked for.
+ */
+private const val SecondaryShare = 0.30f
+
+/**
+ * How much bigger the number stays than the line above it, at every size.
+ *
+ * Without this the two sizes could cross: a long value is width-limited, so it can be
+ * forced smaller than a short expression, and then the label would be the biggest thing
+ * on the display. When they would cross, the small line gives way.
+ */
+private const val MainOverSecondary = 1.7f
+
+/** The smallest the small line is ever drawn. Below this it stops being readable. */
+private const val SmallestSecondarySp = 11f
+
+/**
  * Whether the page's own controls answer touches.
  *
  * False while the menu is over the page. The menu covers the window, so nothing on the
@@ -460,106 +483,174 @@ internal fun DisplayPanel(state: CalcState, metrics: Metrics, modifier: Modifier
         verticalArrangement = Arrangement.Bottom,
         horizontalAlignment = Alignment.End
     ) {
-        Text(
-            text = expression.ifEmpty { " " },
-            color = palette.inkFaint,
-            fontFamily = palette.font,
-            fontSize = metrics.sp(14.4f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.End,
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = metrics.dp(18f))
-        )
-        // The number gets everything the expression line left behind, and the
-        // size follows the string: as large as that box allows, smaller only when
-        // the string needs it. A fixed size with an ellipsis is what produced the
-        // "0.0000..." frame - the size was chosen by counting characters, and when
-        // the count guessed wrong the text was cut. Measuring cannot guess wrong.
+        // The two lines are sized together, not separately.
+        //
+        // The small line gets a real share of the box, because a pending operation he
+        // cannot read is the same as no pending operation. The number then takes what
+        // is left, and if that would make the number smaller than 1.7 times the line
+        // above it, the line shrinks instead - the number is never the smaller of the
+        // two, at any length.
         BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
-                .padding(top = metrics.dp(6f)),
+            modifier = Modifier.fillMaxWidth().weight(1f),
             contentAlignment = Alignment.BottomEnd
         ) {
-            val fitted = fittedValueSize(
-                text = value,
+            val sizes = fittedPair(
+                secondary = expression,
+                primary = value,
                 font = palette.font,
-                weight = if (isError) FontWeight.Normal else FontWeight.Light,
-                letterSpacingEm = if (isError) 0f else -0.02f,
+                primaryWeight = if (isError) FontWeight.Normal else FontWeight.Light,
+                primaryTrackingEm = if (isError) 0f else -0.02f,
+                gap = metrics.dp(6f),
+                emptySecondaryHeight = metrics.dp(18f),
                 maxWidth = maxWidth,
                 maxHeight = maxHeight
             )
-            Text(
-                text = value,
-                color = if (isError) palette.danger else palette.ink,
-                fontFamily = palette.font,
-                fontSize = fitted,
-                fontWeight = if (isError) FontWeight.Normal else FontWeight.Light,
-                letterSpacing = if (isError) 0.em else (-0.02).em,
-                maxLines = 1,
-                softWrap = false,
-                // Nothing is hidden behind an ellipsis any more: the size above is
-                // the largest one the measurement says fits, so this clip never bites.
-                overflow = TextOverflow.Clip,
-                textAlign = TextAlign.End,
-                modifier = Modifier.fillMaxWidth()
-            )
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.Bottom,
+                horizontalAlignment = Alignment.End
+            ) {
+                Text(
+                    text = expression.ifEmpty { " " },
+                    color = palette.inkFaint,
+                    fontFamily = palette.font,
+                    fontSize = sizes.secondary,
+                    // Explicit, not inherited: Material's body style carries a little
+                    // letter spacing, and the drawn line would then be wider than the
+                    // one that was measured to fit.
+                    letterSpacing = 0.em,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Clip,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text(
+                    text = value,
+                    color = if (isError) palette.danger else palette.ink,
+                    fontFamily = palette.font,
+                    fontSize = sizes.primary,
+                    fontWeight = if (isError) FontWeight.Normal else FontWeight.Light,
+                    letterSpacing = if (isError) 0.em else (-0.02).em,
+                    maxLines = 1,
+                    softWrap = false,
+                    // Nothing is hidden behind an ellipsis any more: the sizes above are
+                    // the largest the measurement says fit, so this clip never bites.
+                    overflow = TextOverflow.Clip,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = metrics.dp(6f))
+                )
+            }
         }
     }
 }
 
+/** The two letter sizes the display draws its two lines at. */
+private data class PairSizes(val primary: TextUnit, val secondary: TextUnit)
+
 /**
- * The size the big number is drawn at: the largest one that still fits its box.
+ * The sizes of the number and of the line above it, measured to fit and to stay ordered.
  *
- * It used to be a table of sizes chosen by counting characters, with an ellipsis for
- * the cases the table got wrong. That is exactly what Anton saw when he divided down
- * past 0.0000001: the count said the string would fit, the string disagreed, and the
- * number was cut off.
+ * It used to be two unrelated numbers: the small line at a fixed 14.4 sp, the number at
+ * one of five fixed sizes picked by counting characters. The first was too small to read
+ * and the second cut long numbers off with an ellipsis.
  *
- * So the string is measured instead. [TextMeasurer] lays it out at a candidate size
- * and reports the width and height it would take; a binary search over the size finds
- * the largest one that fits both. Twelve steps over a couple of hundred sp lands within
- * a fifth of a point of the ideal size, which is far finer than the eye, and it is
- * deterministic, so a render on the JVM sees what the phone sees.
+ * Both are measured now. The small line is given [SecondaryShare] of the box and takes
+ * the largest size that fits it; the number takes the largest size that fits what is
+ * left, width and height both. Then the two are held in order: if the number came out
+ * less than [MainOverSecondary] times the small line - which happens when a long value
+ * is squeezed by the width - the small line drops to a size that restores the ratio, and
+ * the number gets the freed height back. Three passes are enough; the loop settles
+ * because every pass can only make the small line smaller and the number bigger.
  *
- * The ceiling is deliberately generous - a little taller than the box - because the
- * measurement, not the ceiling, decides: a string of narrow digits can go bigger than
- * one of wide ones, and the search finds that out on its own.
+ * The empty small line keeps a fixed, modest height instead of taking its share, so a
+ * calculator with nothing pending looks exactly as it did before this change.
  */
 @Composable
-private fun fittedValueSize(
-    text: String,
+private fun fittedPair(
+    secondary: String,
+    primary: String,
     font: FontFamily,
-    weight: FontWeight,
-    letterSpacingEm: Float,
+    primaryWeight: FontWeight,
+    primaryTrackingEm: Float,
+    gap: Dp,
+    emptySecondaryHeight: Dp,
     maxWidth: Dp,
     maxHeight: Dp
-): TextUnit {
+): PairSizes {
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     val widthPx = with(density) { maxWidth.roundToPx() }
     val heightPx = with(density) { maxHeight.roundToPx() }
-    val ceiling = with(density) { (maxHeight * 1.3f).toSp().value }
-    return remember(text, font, weight, letterSpacingEm, widthPx, heightPx, density) {
-        val base = TextStyle(
-            fontFamily = font,
-            fontWeight = weight,
-            letterSpacing = letterSpacingEm.em
-        )
-        fun fits(size: Float): Boolean {
-            val layout = measurer.measure(
+    val gapPx = with(density) { gap.roundToPx() }
+    val emptyPx = with(density) { emptySecondaryHeight.roundToPx() }
+    val pxPerSp = density.density * density.fontScale
+    val hasSecondary = secondary.isNotEmpty()
+    val secondaryText = if (hasSecondary) secondary else " "
+
+    return remember(
+        secondary, primary, font, primaryWeight, primaryTrackingEm,
+        widthPx, heightPx, gapPx, emptyPx, pxPerSp
+    ) {
+        // Measured inside the same width the line will be drawn in, and asked whether it
+        // had to overflow it. Comparing an unconstrained width against the box was not
+        // the same question: the draw is clipped to the box, so a string that measured a
+        // hair too wide was silently cut at the edge instead of being shrunk.
+        fun layoutOf(text: String, size: Float, weight: FontWeight, trackingEm: Float) =
+            measurer.measure(
                 text = AnnotatedString(text),
-                style = base.copy(fontSize = size.sp),
+                style = TextStyle(
+                    fontFamily = font,
+                    fontWeight = weight,
+                    fontSize = size.sp,
+                    letterSpacing = trackingEm.em
+                ),
                 maxLines = 1,
                 softWrap = false,
-                constraints = Constraints()
+                overflow = TextOverflow.Clip,
+                // A hair narrower than the line is drawn in: the last thing that should
+                // ever happen is a glyph losing its right edge to a rounding difference.
+                constraints = Constraints(maxWidth = (widthPx * 0.99f).toInt())
             )
-            return layout.size.width <= widthPx && layout.size.height <= heightPx
+
+        fun lineHeight(text: String, size: Float, weight: FontWeight, trackingEm: Float): Int =
+            layoutOf(text, size, weight, trackingEm).size.height
+
+        fun fit(
+            text: String,
+            weight: FontWeight,
+            trackingEm: Float,
+            height: Int,
+            floorSp: Float
+        ): Float {
+            fun fits(size: Float): Boolean {
+                val layout = layoutOf(text, size, weight, trackingEm)
+                return !layout.didOverflowWidth && layout.size.height <= height
+            }
+            return largestFittingSize(floorSp, height / pxPerSp, ::fits)
         }
-        largestFittingSize(SmallestValueSp, ceiling) { fits(it) }.sp
+
+        val secondaryBudget = if (hasSecondary) (heightPx * SecondaryShare).toInt() else emptyPx
+        var secondarySize = fit(secondaryText, FontWeight.Normal, 0f, secondaryBudget, SmallestSecondarySp)
+        var primarySize = fit(
+            primary, primaryWeight, primaryTrackingEm,
+            heightPx - lineHeight(secondaryText, secondarySize, FontWeight.Normal, 0f) - gapPx,
+            SmallestValueSp
+        )
+        repeat(3) {
+            val allowed = primarySize / MainOverSecondary
+            if (secondarySize > allowed) {
+                secondarySize = allowed
+                primarySize = fit(
+                    primary, primaryWeight, primaryTrackingEm,
+                    heightPx - lineHeight(secondaryText, secondarySize, FontWeight.Normal, 0f) - gapPx,
+                    SmallestValueSp
+                )
+            }
+        }
+        PairSizes(primary = primarySize.sp, secondary = secondarySize.sp)
     }
 }
 
