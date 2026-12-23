@@ -425,8 +425,8 @@ private fun TwoColumnPage(
             ) {
                 // Tighter rows than the portrait page: 360 dp of height is the budget
                 // and the two columns have to land inside it, not scroll.
-                ThemeSection(theme, alpha, tMs, onPickTheme, rowMin = 76.dp)
-                SoundSection(soundMode, alpha, tMs, onPickSound, rowMin = 76.dp)
+                ThemeSection(theme, alpha, tMs, onPickTheme, rowMin = 72.dp)
+                SoundSection(soundMode, alpha, tMs, onPickSound, rowMin = 72.dp)
             }
             Column(
                 modifier = Modifier.weight(1f),
