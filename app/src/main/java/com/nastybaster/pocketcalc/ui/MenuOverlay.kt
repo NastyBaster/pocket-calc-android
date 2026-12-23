@@ -141,6 +141,17 @@ private val LocalMenuInk = staticCompositionLocalOf { menuInk(CalcTheme.AMBER) }
  */
 internal val LocalSwitchGlide = androidx.compose.runtime.compositionLocalOf<Float?> { null }
 
+/**
+ * A hook for the render tests, and nothing else.
+ *
+ * When it is pinned, it draws the full screen control instead of [Switch]; nothing in
+ * the app pins it, so on the phone the switch is the one this file has always drawn.
+ * It exists so a proposed shape can be photographed in the real row, at real size,
+ * with the row's own title and description, rather than in a strip of its own.
+ */
+internal val LocalSwitchControl = androidx.compose.runtime.compositionLocalOf<
+    (@Composable (on: Boolean, alpha: Float, glide: Float) -> Unit)?> { null }
+
 @Composable
 fun MenuOverlay(
     theme: CalcTheme,
@@ -858,6 +869,11 @@ private fun Switch(on: Boolean, alpha: Float) {
         label = "fullScreenSwitch"
     )
     val glide = LocalSwitchGlide.current ?: animated
+    val control = LocalSwitchControl.current
+    if (control != null) {
+        control(on, alpha, glide)
+        return
+    }
     Canvas(Modifier.size(width = 38.dp, height = 22.dp)) {
         val r = size.height / 2f
         drawRoundRect(
