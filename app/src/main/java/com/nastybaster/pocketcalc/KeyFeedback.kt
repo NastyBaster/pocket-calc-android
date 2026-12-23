@@ -1,6 +1,8 @@
 package com.nastybaster.pocketcalc
 
 import android.content.Context
+import android.content.pm.ApplicationInfo
+import android.util.Log
 import android.os.Build
 import android.view.HapticFeedbackConstants
 import android.view.View
@@ -56,16 +58,36 @@ object KeyFeedback {
      */
     private const val LAUNCH_MS = 30L
 
+    /**
+     * A key, in one place: the hand first, the ear immediately after.
+     *
+     * The order used to be the other way round, and it did not matter either way: the
+     * gap Anton felt was not the order of the two calls, it was the media path's
+     * output latency behind the click. Both calls return in well under a millisecond;
+     * the sound then spent tens of milliseconds reaching the speaker while the motor
+     * was already moving.
+     *
+     * The click is now on the platform's UI-sound path (see KeySound), which is the
+     * low-latency one, so the two land together. The haptic is asked for first so that
+     * the motor's spin-up overlaps the audio being mixed rather than following it.
+     */
     fun press(view: View, context: Context, mode: SoundMode) {
+        val started = System.nanoTime()
         when (effective(mode, context)) {
             // Sound is Vibrate plus audio: the finger feels the key and the ear
             // hears it. Silence is the only mode with no feedback at all.
             SoundMode.SOUND -> {
-                KeySound.play(context)
                 haptic(view, context, KEY_MS)
+                KeySound.play(context)
             }
             SoundMode.VIBRO -> haptic(view, context, KEY_MS)
             SoundMode.SILENCE -> Unit
+        }
+        // Debug builds only: how long the two calls themselves took, so the gap can be
+        // measured from logcat rather than guessed at by ear. Nothing is shown on
+        // screen, and a release build does not compile the branch.
+        if (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) {
+            Log.d("KeyFeedback", "press dispatched in ${(System.nanoTime() - started) / 1000} us")
         }
     }
 

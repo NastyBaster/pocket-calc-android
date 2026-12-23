@@ -55,8 +55,21 @@ object KeySound {
     @Synchronized
     fun preload(context: Context) {
         if (pool != null) return
+        // USAGE_ASSISTANCE_SONIFICATION, not USAGE_MEDIA.
+        //
+        // A key click is a UI sound, and the platform treats it as one: this usage is
+        // eligible for the fast audio path and is mixed with the rest of the system's
+        // interface sounds, which is a fraction of the output latency of the media
+        // path. That latency is the whole reason this changed - a click on the media
+        // path lands tens of milliseconds after the finger, while the haptic it is
+        // supposed to land with is already there, which is exactly the "vibrating
+        // before the sound" Anton reported.
+        //
+        // The consequence, and it is the right one: the click now follows the system's
+        // UI-sound volume rather than the media volume. A phone with its touch sounds
+        // turned down is a phone that does not want key clicks.
         val attributes = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_MEDIA)
+            .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
             .build()
         val soundPool = SoundPool.Builder()
