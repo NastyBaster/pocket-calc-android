@@ -50,6 +50,9 @@ class FontScalePortraitTest {
     fun atThirteen() = shot("fontscale-portrait-1.3", 1.3f)
 
     @Test
+    fun atEightyFive() = shot("fontscale-portrait-0.85", 0.85f)
+
+    @Test
     fun atTwenty() = shot("fontscale-portrait-2.0", 2.0f)
 
     private fun shot(name: String, fontScale: Float) {
@@ -87,6 +90,9 @@ class FontScaleLandscapeTest {
 
     @Test
     fun atThirteen() = shot("fontscale-landscape-1.3", 1.3f)
+
+    @Test
+    fun atEightyFive() = shot("fontscale-landscape-0.85", 0.85f)
 
     @Test
     fun atTwenty() = shot("fontscale-landscape-2.0", 2.0f)
