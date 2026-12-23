@@ -78,6 +78,13 @@ class TrampolineActivity : Activity() {
                     Intent.FLAG_ACTIVITY_CLEAR_TOP or
                     Intent.FLAG_ACTIVITY_SINGLE_TOP
             )
+        // The one line this activity exists for. 8.22 lost it in an edit and the app
+        // stopped opening: the trampoline stayed resumed with nothing behind it, showing
+        // its own window - the same mark on the same background as the splash, which is
+        // why it read as a frozen splash. Started before the state machine is told the
+        // calculator is on its way, so the trampoline can never think it is finished
+        // before there is something to hand over to.
+        startActivity(intent)
         state.calculatorStarted()
 
         // Not finished here. Finishing inside onCreate leaves the task with no

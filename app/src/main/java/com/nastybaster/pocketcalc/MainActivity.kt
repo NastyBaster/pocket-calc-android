@@ -18,7 +18,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
@@ -102,9 +101,12 @@ class MainActivity : ComponentActivity() {
         fullScreenStore = FullScreenStore(this)
         fullScreen.value = fullScreenStore.load()
         applyFullScreen(fullScreen.value)
-        // The switcher entry is deliberately NOT drawn here. See the LaunchedEffect
-        // below: it costs a bitmap, a drawable and a call into the system, and every
-        // one of those milliseconds used to sit between the tap and the first frame.
+        // The switcher entry, drawn before the first frame as it always was.
+        //
+        // 8.22 moved this one frame later to take it off the launch path, and the app
+        // then stopped opening: it froze on the launch mark. Back where it was, because
+        // a millisecond of launch is not worth a phone that does not start.
+        applyTaskDescription(theme.value)
 
         // Decided here, before anything is drawn: the launch animation plays on
         // the first creation of this screen in this process and never again, so
@@ -123,17 +125,6 @@ class MainActivity : ComponentActivity() {
             // there is no flash of the wrong colour while the app starts.
             LaunchedEffect(fullScreen.value) { applyFullScreen(fullScreen.value) }
 
-            // What the app switcher draws for this app: a 256 by 256 bitmap with the
-            // theme's icon drawn into it, handed to the system.
-            //
-            // It used to be done in onCreate, before the first frame - the one stretch
-            // of the launch that the user is actually waiting on - for a picture that
-            // cannot be seen until they leave the app. It happens one frame later now,
-            // and it is still there before the card is drawn.
-            LaunchedEffect(Unit) {
-                withFrameNanos { }
-                applyTaskDescription(theme.value)
-            }
 
             LaunchedEffect(current, menuOpen.value) {
                 val controller = WindowCompat.getInsetsController(window, view)
