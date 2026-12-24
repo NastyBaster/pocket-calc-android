@@ -260,6 +260,13 @@ object Display {
     fun value(state: CalcState): String {
         state.error?.let { return it }
         val entry = state.entry ?: return number(state.current)
+        // A percent result with an operator pending is a finished number written into
+        // the entry string, so it would otherwise be typed out as a run of zeros:
+        // 1e-9 became "0.000000001", and on a phone's display that reads as zero. It
+        // goes through the same formatting as any other finished number instead.
+        entry.toDoubleOrNull()?.let { parsed ->
+            if (parsed != 0.0 && abs(parsed) < 1e-6) return number(parsed)
+        }
         return entryText(entry)
     }
 

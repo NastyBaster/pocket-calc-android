@@ -36,6 +36,22 @@ val keystoreProps = Properties().apply {
     signingPropsFile?.inputStream()?.use { load(it) }
 }
 
+// A release artifact carries its source revision: AGP writes it into
+// META-INF/version-control-info.textproto from the repository HEAD at build time. A
+// build started before the work is committed therefore stamps the parent commit, and
+// the APK on the store names a revision that does not contain its own source. That
+// happened once, on 8.33. The release tasks now refuse a working tree that differs
+// from HEAD, so the stamp can only ever be the commit the artifact was built from.
+fun gitDirty(root: File): String {
+    val process = ProcessBuilder("git", "status", "--porcelain")
+        .directory(root)
+        .redirectErrorStream(true)
+        .start()
+    val output = process.inputStream.bufferedReader().readText().trim()
+    process.waitFor()
+    return output
+}
+
 android {
     namespace = "com.nastybaster.pocketcalc"
     compileSdk = 36
@@ -45,8 +61,8 @@ android {
         applicationId = "com.nastybaster.pocketcalc"
         minSdk = 24
         targetSdk = 36
-        versionCode = 41
-        versionName = "8.33"
+        versionCode = 42
+        versionName = "8.34"
     }
 
     signingConfigs {
@@ -117,4 +133,14 @@ dependencies {
     // Paparazzi renders the screens off-device inside the unit-test JVM. Its
     // version comes from the plugin in the root build file, so it is not pinned
     // again here: the two have to match, and the plugin is the one that knows.
+}
+
+tasks.matching { it.name == "bundleRelease" || it.name == "assembleRelease" }.configureEach {
+    doFirst {
+        val dirty = gitDirty(rootDir)
+        check(dirty.isEmpty()) {
+            "the working tree is not clean, so the artifact's stamped revision would not " +
+                "be the source it was built from:\n$dirty"
+        }
+    }
 }

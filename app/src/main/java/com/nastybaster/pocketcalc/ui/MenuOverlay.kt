@@ -9,6 +9,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import android.content.ActivityNotFoundException
 import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -1061,12 +1062,14 @@ private fun FullScreenGlyph(ink: Color, modifier: Modifier) {
  */
 private fun openPrivacy(context: android.content.Context, url: String) {
     val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
-    val handler = intent.resolveActivity(context.packageManager)
-    if (handler == null) {
-        Toast.makeText(context, "No browser on this device to open $url", Toast.LENGTH_LONG).show()
-        return
-    }
-    runCatching { context.startActivity(intent) }.onFailure {
+    // No resolveActivity pre-check. From Android 11 a package query only sees other
+    // apps the manifest declares in <queries>, so the check answered "no browser" on
+    // a phone that had one - the tap said so while adb opened the same URL. The
+    // platform's own advice is to start the intent and catch the failure, which is
+    // also the only answer that is true at the moment of the tap.
+    try {
+        context.startActivity(intent)
+    } catch (missing: ActivityNotFoundException) {
         Toast.makeText(context, "No browser on this device to open $url", Toast.LENGTH_LONG).show()
     }
 }
