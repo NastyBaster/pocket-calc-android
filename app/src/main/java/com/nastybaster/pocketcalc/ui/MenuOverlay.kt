@@ -669,9 +669,13 @@ private fun AboutSection(alpha: Float, tMs: Int, lineHeight: androidx.compose.ui
         GlitchRow(index = 12, tMs = tMs) {
             Column(Modifier.widthIn(max = 420.dp)) {
                 Text(
-                    text = "Collects nothing, asks the phone for vibration only, and " +
-                        "works offline. The privacy policy is one page and says the " +
-                        "same thing in more words.",
+                    // Two lines, not three: on a phone held sideways the two-column
+                    // page has 336 dp to land in and this paragraph was the row that
+                    // pushed the privacy button off the bottom. The sentence that
+                    // matters - what the app asks for - stays; "works offline" is
+                    // already said in the listing and in the policy.
+                    text = "Collects nothing and asks the phone for vibration only. " +
+                        "The full policy is one page long.",
                     color = LocalMenuInk.current.dim.copy(alpha = alpha),
                     fontSize = 13.sp,
                     lineHeight = lineHeight

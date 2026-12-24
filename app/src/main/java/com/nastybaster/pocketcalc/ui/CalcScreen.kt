@@ -397,19 +397,38 @@ fun CalcScreen(
                 Spacer(Modifier.height(metrics.gap + 2.dp))
 
                 if (scrollKeys) {
-                    // Last resort: the keys keep their 48 dp and the pad scrolls.
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                            .verticalScroll(rememberScrollState())
-                    ) {
-                        Keypad(
-                            armed = armed,
-                            metrics = metrics,
-                            onAction = onAction,
-                            modifier = Modifier.fillMaxWidth().height(keypadFloor)
-                        )
+                    // Last resort: the keys keep their 48 dp and the pad scrolls. A cut
+                    // row alone reads as a drawing fault, not as "there is more below",
+                    // so when the pad really does overflow its bottom edge fades into
+                    // the page. A gradient over the content, not a bar and not a handle:
+                    // nothing you could mistake for a control.
+                    val padScroll = rememberScrollState()
+                    Box(Modifier.fillMaxWidth().weight(1f)) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalScroll(padScroll)
+                        ) {
+                            Keypad(
+                                armed = armed,
+                                metrics = metrics,
+                                onAction = onAction,
+                                modifier = Modifier.fillMaxWidth().height(keypadFloor)
+                            )
+                        }
+                        if (padScroll.canScrollForward) {
+                            Box(
+                                Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .fillMaxWidth()
+                                    .height(28.dp)
+                                    .background(
+                                        Brush.verticalGradient(
+                                            listOf(Color.Transparent, palette.paper)
+                                        )
+                                    )
+                            )
+                        }
                     }
                 } else {
                     Keypad(
