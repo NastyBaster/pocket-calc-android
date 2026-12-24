@@ -267,9 +267,13 @@ fun MenuOverlay(
         SubcomposeLayout(modifier = Modifier.fillMaxSize()) { constraints ->
             val width = constraints.maxWidth
             val height = constraints.maxHeight
-            // The page has the window minus the strip the system bar sits in. Measuring
-            // against the whole window is what made a 336 dp page believe it had 360.
-            val usable = (height - topInset.roundToPx()).coerceAtLeast(0)
+            // The page has the whole window to draw in: the strip the system bar sits
+            // in is already taken by the header's own top padding (headerTop), which is
+            // part of the height this page measures. Subtracting the inset again here
+            // counted it twice, and the two-column page came up one status bar short -
+            // on Anton's phone the privacy button and the version label were cut by
+            // exactly that strip when the bar was visible, and fit when it was not.
+            val usable = height
 
             // The page as one column, at its natural height: what it needs, not what it
             // was given.
@@ -402,11 +406,11 @@ private fun SingleColumnPage(
             headerTop = headerTop,
             closeMorph = (tMs / 180f).coerceIn(0f, 1f),
             drawCrest = tall,
-            // 44 dp, not 56: the old frame drew the mark at 31 dp and the first crop
-            // drew it at the full 56, and Anton asked for the midpoint. The two-column
-            // page gets the same treatment, since the same crop had taken its mark from
-            // 14 dp to 36.
-            crestHeight = if (tall) 44.dp else 25.dp,
+            // 25 dp in both pages. The old square frame drew the mark at 31 dp here and
+            // at 14 dp on the two-column page; the first crop drew it at the full box
+            // (56 and 36); Anton settled on 25 in landscape and asked portrait to match
+            // it, so the mark is one size wherever the menu is opened.
+            crestHeight = if (tall) 25.dp else 25.dp,
             onClose = onClose
         )
         ThemeSection(theme, alpha, tMs, onPickTheme)
