@@ -485,6 +485,14 @@ private fun TwoColumnPage(
 }
 
 /**
+ * The crest's width over its height, from the cropped master (494x342).
+ *
+ * The header gives the crest a height and lets the width follow, so this is what
+ * keeps the measuring pass and the drawn image the same box.
+ */
+private const val CrestAspect = 494f / 342f
+
+/**
  * The top row: the crest, the word MENU, and the control that closes the page.
  *
  * One composable rather than a block inside the page so the two layouts - one column
@@ -524,11 +532,22 @@ private fun MenuHeader(
         ) {
             if (!drawCrest) {
                 // The measuring pass only needs the crest's box, not its pixels: the
-                // image is a fixed 56 dp tall and 83 dp wide, and drawing it twice in one
-                // pass is what the harness showed as a crest at half size.
-                Spacer(Modifier.height(crestHeight).width(crestHeight * 83f / 56f))
+                // image is a fixed height and 1.444 of that in width, and drawing it
+                // twice in one pass is what the harness showed as a crest at half size.
+                Spacer(Modifier.height(crestHeight).width(crestHeight * CrestAspect))
             } else Image(
-                painter = painterResource(R.drawable.splash_hold),
+                // Cropped to the mark's own bounds and shipped at five densities.
+                //
+                // This used to be splash_hold, the splash's 864 px square frame with the
+                // mark at 482/864 of it: a 56 dp box then drew the mark at 31 dp, and the
+                // device had to resample 864 px down to 56 on a low density screen. That
+                // resample is what broke the thin RSN outlines on the tablet while the
+                // same mark survived on the phone, which draws it in more pixels. The
+                // cropped master is 494x342, and each density bucket carries it at the
+                // size it is actually drawn, so a device at 1x draws 1x pixels and
+                // nothing is resampled. It cannot be a vector: the pen-skip breaks are a
+                // stroke dash pattern in the artwork, which VectorDrawable cannot express.
+                painter = painterResource(R.drawable.menu_crest),
                 contentDescription = null,
                 contentScale = ContentScale.Fit,
                 // The crest is a picture of the splash's last frame: an opaque

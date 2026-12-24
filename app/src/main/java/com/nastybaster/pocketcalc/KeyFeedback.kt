@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.util.Log
 import android.os.Build
+import android.provider.Settings
 import android.view.HapticFeedbackConstants
 import android.view.SoundEffectConstants
 import android.view.View
@@ -74,21 +75,27 @@ object KeyFeedback {
      */
     fun press(view: View, context: Context, mode: SoundMode) {
         val started = System.nanoTime()
+        var route: ClickRoute? = null
         when (effective(mode, context)) {
             // Sound is Vibrate plus audio: the finger feels the key and the ear
             // hears it. Silence is the only mode with no feedback at all.
             SoundMode.SOUND -> {
                 haptic(view, context, KEY_MS)
-                click(view, context)
+                route = click(view, context)
             }
             SoundMode.VIBRO -> haptic(view, context, KEY_MS)
             SoundMode.SILENCE -> Unit
         }
-        // Debug builds only: how long the two calls themselves took, so the gap can be
-        // measured from logcat rather than guessed at by ear. Nothing is shown on
-        // screen, and a release build does not compile the branch.
+        // Debug builds only: how long the two calls themselves took, and which road the
+        // click took, so the next report about a silent key carries a log line instead of
+        // an ear. Nothing is shown on screen, and a release build does not compile it.
         if (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) {
-            Log.d("KeyFeedback", "press dispatched in ${(System.nanoTime() - started) / 1000} us")
+            Log.d(
+                "KeyFeedback",
+                "press dispatched in ${(System.nanoTime() - started) / 1000} us, " +
+                    "click ${route?.name ?: "none"} (system sound effects " +
+                    "${if (soundEffectsEnabled(context)) "on" else "off"})"
+            )
         }
     }
 
@@ -110,10 +117,32 @@ object KeyFeedback {
      * effect volume, because that is the track it plays on. A phone with touch sounds
      * switched off system-wide will not click even in Sound mode.
      */
-    private fun click(view: View, context: Context) {
-        if (!AppAudio.isAudible(context)) return
-        view.playSoundEffect(SoundEffectConstants.CLICK)
+    private fun click(view: View, context: Context): ClickRoute? {
+        if (!AppAudio.isAudible(context)) return null
+        val route = clickRoute(soundEffectsEnabled(context))
+        when (route) {
+            ClickRoute.PLATFORM -> view.playSoundEffect(SoundEffectConstants.CLICK)
+            ClickRoute.APP_CLIP -> KeySound.play(context)
+        }
+        return route
     }
+
+    /**
+     * Whether the platform will actually play a sound effect on this phone.
+     *
+     * This is the setting that made a key silent while the splash and the vibration
+     * still worked: playSoundEffect hands the click to the platform's touch-sound
+     * track, and the platform plays nothing on that track when sound effects are
+     * switched off. Read fresh on every press, because it can be changed while the
+     * app is open. Missing or unreadable means "on", which is the platform default.
+     */
+    private fun soundEffectsEnabled(context: Context): Boolean = runCatching {
+        Settings.System.getInt(
+            context.contentResolver,
+            Settings.System.SOUND_EFFECTS_ENABLED,
+            1
+        ) == 1
+    }.getOrDefault(true)
 
     /**
      * One pulse for the launch.
