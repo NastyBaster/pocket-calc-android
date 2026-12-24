@@ -24,6 +24,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
@@ -104,6 +106,18 @@ private val MaxWideWidth = 900.dp
  * else, so a taller screen means bigger keys, not a taller empty display.
  */
 private const val DisplayShare = 0.26f
+
+/** The height every key keeps, whatever the window does. The listing promises it. */
+private val KeyFloor = 48.dp
+
+/** How many rows the portrait keypad has. */
+private const val KeyRows = 5
+
+/** What the display needs at font scale 1.0 to show both lines, before the scale is applied. */
+private const val DisplayFloorDp = 92f
+
+/** Rough height of the header row, used only to decide whether the pad must scroll. */
+private const val HeaderRoomDp = 56f
 
 /**
  * The smallest the big number is ever drawn. A fifteen digit number at this size still
@@ -339,14 +353,27 @@ fun CalcScreen(
             // keypad is the thing that grows on a big screen. On a window too
             // short for that to leave the keypad any room, fall back to the old
             // proportional split, which at least keeps five usable rows.
-            val roomForKeys = maxHeight >= 500.dp
+            // The floor the store listing promises: every key is at least 48 dp tall,
+            // and the result never disappears. The order of concessions is fixed - the
+            // display gives up its blank space first, the keys keep their floor, and the
+            // keypad scrolls only when even that does not fit. A key that shrinks to ten
+            // dp because the window is short is a key that cannot be pressed.
+            val keypadFloor = KeyFloor * KeyRows + metrics.gap * (KeyRows - 1)
+            val displayFloor = metrics.dp(DisplayFloorDp) * LocalDensity.current.fontScale.coerceIn(1f, 2f)
+            val headerRoom = metrics.dp(HeaderRoomDp)
+            val scrollKeys = maxHeight < displayFloor + keypadFloor + headerRoom
+            val roomForKeys = !scrollKeys
             // A tablet does not need a taller display, it needs a bigger keypad:
             // the panel keeps a smaller share of a big screen and stops growing
             // earlier, so the empty space above the number does not grow with it.
-            val displayHeight = if (wide) {
-                (maxHeight * 0.19f).coerceIn(120.dp, 260.dp) + recovered
+            val displayHeight = if (scrollKeys) {
+                // Tight window: the display gives up its blank space and keeps only what
+                // the two lines need at this text size.
+                displayFloor + recovered
+            } else if (wide) {
+                (maxHeight * 0.19f).coerceIn(displayFloor, 260.dp) + recovered
             } else {
-                (maxHeight * DisplayShare).coerceIn(120.dp, 300.dp) + recovered
+                (maxHeight * DisplayShare).coerceIn(displayFloor, 300.dp) + recovered
             }
 
             Column(
@@ -360,16 +387,7 @@ fun CalcScreen(
                         vertical = metrics.dp(8f).coerceIn(8.dp, 20.dp)
                     )
             ) {
-                val displayModifier = if (roomForKeys) {
-                    Modifier.fillMaxWidth().height(displayHeight)
-                } else {
-                    Modifier.fillMaxWidth().weight(0.72f)
-                }
-                val keypadModifier = if (roomForKeys) {
-                    Modifier.fillMaxWidth().weight(1f)
-                } else {
-                    Modifier.fillMaxWidth().weight(1.9f)
-                }
+                val displayModifier = Modifier.fillMaxWidth().height(displayHeight)
 
                 Header(palette, metrics, onOpenMenu)
 
@@ -377,12 +395,29 @@ fun CalcScreen(
 
                 Spacer(Modifier.height(metrics.gap + 2.dp))
 
-                Keypad(
-                    armed = armed,
-                    metrics = metrics,
-                    onAction = onAction,
-                    modifier = keypadModifier
-                )
+                if (scrollKeys) {
+                    // Last resort: the keys keep their 48 dp and the pad scrolls.
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .verticalScroll(rememberScrollState())
+                    ) {
+                        Keypad(
+                            armed = armed,
+                            metrics = metrics,
+                            onAction = onAction,
+                            modifier = Modifier.fillMaxWidth().height(keypadFloor)
+                        )
+                    }
+                } else {
+                    Keypad(
+                        armed = armed,
+                        metrics = metrics,
+                        onAction = onAction,
+                        modifier = Modifier.fillMaxWidth().weight(1f)
+                    )
+                }
             }
             menuHeaderTop.value = topInset + metrics.dp(8f).coerceIn(8.dp, 20.dp) + 4.dp
             menuPadding.value = metrics.dp(12f).coerceIn(14.dp, 32.dp)
