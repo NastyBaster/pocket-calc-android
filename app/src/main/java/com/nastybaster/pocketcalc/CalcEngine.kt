@@ -182,9 +182,14 @@ private fun CalcState.percent(): CalcState {
     val value = currentValue()
     val pending = acc != null && op != null
     val share = pending && (op == Operator.ADD || op == Operator.SUBTRACT)
-    val result = roundToDigits(if (share) (acc ?: 0.0) * value / 100.0 else value / 100.0)
-
-    if (!result.isFinite()) return failed(null)
+    // Divide before multiplying: (acc * value) can overflow to Infinity for two
+    // perfectly finite numbers, and the old order handed that Infinity straight to
+    // BigDecimal, which throws NumberFormatException rather than returning a number.
+    // The finite check comes before the rounding for the same reason.
+    val raw = if (share) (acc ?: 0.0) / 100.0 * value else value / 100.0
+    if (!raw.isFinite()) return failed(op)
+    val result = roundToDigits(raw)
+    if (!result.isFinite()) return failed(op)
 
     return if (pending) {
         copy(current = result, entry = numberToEntry(result), settled = false, fresh = true)
@@ -235,6 +240,9 @@ private fun failed(op: Operator?): CalcState = CalcState(
  * 0.1 + 0.2 should read 0.3, not 0.30000000000000004.
  */
 internal fun roundToDigits(n: Double): Double {
+    // Total on purpose: BigDecimal throws on Infinity and NaN, so a rounding helper
+    // must never be the place a calculation dies.
+    if (!n.isFinite()) return n
     val rounded = BigDecimal(n).round(MathContext(12)).toDouble()
     return if (rounded == 0.0) 0.0 else rounded // also turns -0.0 into 0.0
 }
