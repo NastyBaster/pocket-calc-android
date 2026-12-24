@@ -94,7 +94,9 @@ object KeyFeedback {
                 "KeyFeedback",
                 "press dispatched in ${(System.nanoTime() - started) / 1000} us, " +
                     "click ${route?.name ?: "none"} (system sound effects " +
-                    "${if (soundEffectsEnabled(context)) "on" else "off"})"
+                    "${if (soundEffectsEnabled(context)) "on" else "off"}, view " +
+                    "${if (view.isSoundEffectsEnabled) "on" else "off"}, clip " +
+                    "${if (KeySound.isReady()) "ready" else "loading"})"
             )
         }
     }
@@ -119,7 +121,15 @@ object KeyFeedback {
      */
     private fun click(view: View, context: Context): ClickRoute? {
         if (!AppAudio.isAudible(context)) return null
-        val route = clickRoute(soundEffectsEnabled(context))
+        val route = clickRoute(
+            soundEffectsEnabled = soundEffectsEnabled(context),
+            // The view has a switch of its own, and it can be off while the system
+            // setting reads on: then playSoundEffect does nothing at all.
+            viewSoundEffectsEnabled = view.isSoundEffectsEnabled,
+            // A press that lands before the clip is decoded takes the platform road
+            // instead of going silent while the pool finishes loading.
+            clipReady = KeySound.isReady()
+        )
         when (route) {
             ClickRoute.PLATFORM -> view.playSoundEffect(SoundEffectConstants.CLICK)
             ClickRoute.APP_CLIP -> KeySound.play(context)

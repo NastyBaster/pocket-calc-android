@@ -45,8 +45,8 @@ android {
         applicationId = "com.nastybaster.pocketcalc"
         minSdk = 24
         targetSdk = 36
-        versionCode = 40
-        versionName = "8.32"
+        versionCode = 41
+        versionName = "8.33"
     }
 
     signingConfigs {

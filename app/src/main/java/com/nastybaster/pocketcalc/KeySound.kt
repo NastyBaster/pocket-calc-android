@@ -91,6 +91,13 @@ object KeySound {
      * app's switch is read by the caller, the ringer check is one local read, and
      * the clip is already decoded.
      */
+    /**
+     * True when a press can be played right now: the pool exists and its clip has
+     * finished decoding. False in the first moments of a cold start, which is the
+     * window where the caller takes the platform click instead of going silent.
+     */
+    fun isReady(): Boolean = pool != null && loaded
+
     fun play(context: Context) {
         if (!AppAudio.isAudible(context)) return
         val soundPool = pool

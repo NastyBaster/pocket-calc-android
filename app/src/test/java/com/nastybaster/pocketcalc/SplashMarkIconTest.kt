@@ -115,12 +115,14 @@ class SplashMarkIconTest {
             0x89.toByte(), 'P'.code.toByte(), 'N'.code.toByte(), 'G'.code.toByte(),
             0x0D, 0x0A, 0x1A, 0x0A
         )
+        // The canvas, not the mark: 288 dp per density, with the mark at 192 dp
+        // wide inside it so the icon mask keeps the central two thirds.
         val DENSITIES = listOf(
-            "mdpi" to 192,
-            "hdpi" to 288,
-            "xhdpi" to 384,
-            "xxhdpi" to 576,
-            "xxxhdpi" to 768
+            "mdpi" to 288,
+            "hdpi" to 432,
+            "xhdpi" to 576,
+            "xxhdpi" to 864,
+            "xxxhdpi" to 1152
         )
     }
 }

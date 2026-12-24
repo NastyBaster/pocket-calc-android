@@ -3,22 +3,34 @@ package com.nastybaster.pocketcalc
 /**
  * Which road a key click takes to the speaker.
  *
- * Two are possible and only one of them is always audible:
+ * Two are possible and neither is always audible on its own:
  *
  *  - [PLATFORM] is `View.playSoundEffect(CLICK)`: the platform's own key click,
  *    played from a track the system already has open, which is the shortest and
- *    lowest latency route there is. It is also the one the platform is free to
- *    silence - the touch-sound setting switches that track off wholesale, and then
- *    the click simply does not happen.
+ *    lowest latency route there is. It is also the one two switches can silence:
+ *    the system-wide sound-effects setting, and the view's own
+ *    `isSoundEffectsEnabled` flag. Either one off and the call returns without a
+ *    sound.
  *  - [APP_CLIP] is our own preloaded SoundPool clip on USAGE_ASSISTANCE_SONIFICATION.
- *    It costs a little more latency, and it is ours: no system toggle can silence it,
- *    only our own Sound mode and the ringer.
+ *    It costs a little more latency, and it is ours: no system or view switch can
+ *    silence it, only our own Sound mode and the ringer.
  *
- * The rule is therefore: take the fast road when the phone will play it, and the
- * road we control when it will not. Kept as a pure function so the choice can be
- * tested without a device, a Robolectric runtime or an audio stack.
+ * So the rule is: take the fast road when the phone will play it, our own road when
+ * it will not, and the fast road again in the one case where our road is not ready
+ * yet - a press that lands before the clip has finished decoding should be an early
+ * click, not a silent one.
+ *
+ * Kept as a pure function so the whole table can be tested without a device, a
+ * Robolectric runtime or an audio stack.
  */
 internal enum class ClickRoute { PLATFORM, APP_CLIP }
 
-internal fun clickRoute(soundEffectsEnabled: Boolean): ClickRoute =
-    if (soundEffectsEnabled) ClickRoute.PLATFORM else ClickRoute.APP_CLIP
+internal fun clickRoute(
+    soundEffectsEnabled: Boolean,
+    viewSoundEffectsEnabled: Boolean,
+    clipReady: Boolean
+): ClickRoute = when {
+    soundEffectsEnabled && viewSoundEffectsEnabled -> ClickRoute.PLATFORM
+    clipReady -> ClickRoute.APP_CLIP
+    else -> ClickRoute.PLATFORM
+}
