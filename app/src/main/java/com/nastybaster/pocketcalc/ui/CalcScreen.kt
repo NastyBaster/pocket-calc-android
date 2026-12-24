@@ -269,6 +269,7 @@ fun CalcScreen(
             headerTop = headerTop,
             contentPadding = headerPadding,
             bottomInset = navBar,
+            topInset = if (fullScreen) 0.dp else topInset,
             startInset = navStart,
             endInset = navEnd,
             initialTimeMs = menuInitialTimeMs

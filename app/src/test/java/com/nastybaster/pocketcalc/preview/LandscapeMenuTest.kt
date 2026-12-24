@@ -66,6 +66,9 @@ class LandscapeMenuTest {
             // His phone's window in dp: 800 by 360, which is a 2400 by 1080 screen at
             // 480 dpi. Rendered at 2x and scaled down for the report, so the pictures
             // can be put next to his screenshots at the same size.
+            // 800 by 336 dp, not 800 by 360: the status bar is outside the window, so a
+            // phone on its side hands the app 336 dp of height. The old 360 came from
+            // measuring a window that does not exist and hid a real shortfall.
             screenWidth = 1600,
             screenHeight = 720,
             xdpi = 320,
@@ -92,6 +95,9 @@ class LandscapeMenuTest {
                     // The same two numbers CalcScreen hands the menu: the margin the
                     // rails layout uses, and the header position it would have had.
                     val outer = (minOf(maxWidth, maxHeight) * 0.045f).coerceIn(14.dp, 40.dp)
+                    // The window is the whole 800 by 360; the status bar is drawn over
+                    // it, and the page is told about that strip so it can subtract it
+                    // instead of laying out into space it does not have.
                     val top = (if (fullScreen) 0.dp else statusBar) + outer + 4.dp
                     println("WINDOW-DP " + maxWidth.value + " x " + maxHeight.value +
                         " outer=" + outer.value + " headerTop=" + top.value)
@@ -108,22 +114,9 @@ class LandscapeMenuTest {
                         bottomInset = 0.dp,
                         startInset = if (side == NavSide.LEFT) navBar else 0.dp,
                         endInset = if (side == NavSide.RIGHT) navBar else 0.dp,
+                        topInset = if (fullScreen) 0.dp else statusBar,
                         initialTimeMs = 500
                     )
-                    if (!fullScreen) {
-                        SystemBar(
-                            theme = theme,
-                            modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().height(statusBar)
-                        ) {
-                            Text(
-                                text = "16:15",
-                                color = theme.palette.ink,
-                                fontSize = 10.sp,
-                                modifier = Modifier.align(Alignment.CenterStart)
-                                    .fillMaxWidth(0.06f)
-                            )
-                        }
-                    }
                     SystemBar(
                         theme = theme,
                         modifier = Modifier

@@ -172,6 +172,15 @@ fun MenuOverlay(
      */
     bottomInset: Dp = 0.dp,
     /**
+     * How much of the window's top the system bar occupies.
+     *
+     * The page's content is pushed down by it (through [headerTop]), but the layout was
+     * still measuring against the whole window, so the page believed it had that strip
+     * to draw in and came up short by exactly the inset. On his phone held sideways that
+     * was the last row of the menu, three dp under the bottom edge.
+     */
+    topInset: Dp = 0.dp,
+    /**
      * The width of the system bar when it sits on an edge rather than the bottom.
      *
      * A phone held sideways puts the navigation bar down one side, and which side
@@ -253,6 +262,9 @@ fun MenuOverlay(
         SubcomposeLayout(modifier = Modifier.fillMaxSize()) { constraints ->
             val width = constraints.maxWidth
             val height = constraints.maxHeight
+            // The page has the window minus the strip the system bar sits in. Measuring
+            // against the whole window is what made a 336 dp page believe it had 360.
+            val usable = (height - topInset.roundToPx()).coerceAtLeast(0)
 
             // The page as one column, at its natural height: what it needs, not what it
             // was given.
@@ -277,7 +289,7 @@ fun MenuOverlay(
             }.map { it.measure(Constraints(maxWidth = width)) }
             val needed = compact.maxOfOrNull { it.height } ?: 0
 
-            if (needed <= height) {
+            if (needed <= usable) {
                 // It fits. The same page, given the height it has, so the sections spread
                 // over it instead of leaving a band of nothing underneath.
                 val spread = subcompose(SPREAD_SLOT) {
@@ -298,7 +310,7 @@ fun MenuOverlay(
                         onToggleFullScreen = onToggleFullScreen,
                         onClose = { closing = true }
                     )
-                }.map { it.measure(Constraints(maxWidth = width, maxHeight = height)) }
+                }.map { it.measure(Constraints(maxWidth = width, maxHeight = usable)) }
                 layout(width, height) { spread.forEach { it.place(0, 0) } }
             } else {
                 // It does not fit: THEME and SOUND on the left, SCREEN and ABOUT on the
@@ -324,7 +336,7 @@ fun MenuOverlay(
                             onClose = { closing = true }
                         )
                     }
-                }.map { it.measure(Constraints(maxWidth = width, maxHeight = height)) }
+                }.map { it.measure(Constraints(maxWidth = width, maxHeight = usable)) }
                 layout(width, height) { two.forEach { it.place(0, 0) } }
             }
         }
@@ -446,8 +458,13 @@ private fun TwoColumnPage(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(SectionGap)
             ) {
-                // Tighter rows than the portrait page: 360 dp of height is the budget
-                // and the two columns have to land inside it, not scroll.
+                // Tighter rows than the portrait page: the budget is the window minus
+                // the strip the status bar sits in - 336 dp on his phone, not 360 - and
+                // the two columns have to land inside it rather than scroll. The rows are
+                // content-sized, so rowMin is a floor and not the height; measured at
+                // 800x336 this page still comes out about 24 dp too tall and the last
+                // row is reachable only by scrolling. The fix is a design choice: a
+                // smaller crest, tighter section gaps, or two lines of ABOUT copy.
                 ThemeSection(theme, alpha, tMs, onPickTheme, rowMin = 72.dp)
                 SoundSection(soundMode, alpha, tMs, onPickSound, rowMin = 72.dp)
             }
