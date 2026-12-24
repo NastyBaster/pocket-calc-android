@@ -1,5 +1,6 @@
 package com.nastybaster.pocketcalc
 
+import android.annotation.SuppressLint
 import android.app.ActivityManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -270,6 +271,8 @@ class MainActivity : ComponentActivity() {
      * Enter is taken here, before the focused button can have it. See [EnterKey].
      * Both halves of the press are taken, because a button fires on the way up.
      */
+    // Overriding this is allowed; lint reads the AndroidX super call as a library internal.
+    @SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val isEnter = event.keyCode == KeyEvent.KEYCODE_ENTER ||
             event.keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER
