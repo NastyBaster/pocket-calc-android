@@ -360,7 +360,13 @@ object Display {
             exp = exp.replace(".e", "e")
             return exp.replace("e+", "e").replace("-", "\u2212")
         }
-        val text = BigDecimal.valueOf(roundToDigits(n)).stripTrailingZeros().toPlainString()
+        // Not rounded again here. The arithmetic already rounds its own results
+        // (roundToDigits, twelve significant digits, which is what hides 0.30000000000000004);
+        // doing it a second time in the formatter is what turned a typed
+        // 5555555555555 into 5555555555600 on the pending line. BigDecimal.valueOf
+        // gives the shortest decimal that round-trips, so the number shown is the
+        // number held.
+        val text = BigDecimal.valueOf(n).stripTrailingZeros().toPlainString()
         if (text.contains('e') || text.contains('E')) return text
         return groupInteger(text)
     }
