@@ -58,7 +58,15 @@ data class CalcState(
     val settled: Boolean = false,
     val fresh: Boolean = false,
     val error: String? = null,
-    val current: Double = 0.0
+    val current: Double = 0.0,
+    /**
+     * True when [entry] was written by the engine (a percent result), not by a finger.
+     *
+     * The display reformats a computed value - a tiny one has to show as 1e-9 rather
+     * than a run of zeros - and must never touch a string the user is typing: the
+     * digits they pressed stay exactly as pressed until the calculation is finished.
+     */
+    val computed: Boolean = false
 )
 
 /** How many digits a single number may have. */
@@ -94,7 +102,7 @@ private fun CalcState.digit(d: Char): CalcState {
         "-0" -> "-$d"
         else -> entry + d
     }
-    return s.copy(entry = next)
+    return s.copy(entry = next, computed = false)
 }
 
 private fun CalcState.decimal(): CalcState {
@@ -104,7 +112,7 @@ private fun CalcState.decimal(): CalcState {
 
     val entry = s.entry ?: "0"
     if (entry.contains(".")) return s
-    return s.copy(entry = "$entry.")
+    return s.copy(entry = "$entry.", computed = false)
 }
 
 // ---------------------------------------------------------------- operators
@@ -123,7 +131,8 @@ private fun CalcState.chooseOperator(op: Operator): CalcState {
     if (this.op != null && entry != null && acc != null) {
         // Two operands and an operator: work out the running total first,
         // the way a real calculator does when you press 2 + 3 + ...
-        val next = commit(acc, value, this.op) ?: return failed(this.op)
+        val outcome = commit(acc, value, this.op)
+        val next = outcome.value ?: return failed(this.op, outcome.tooSmall)
         acc = next
         runningTotal = next
     } else {
@@ -149,7 +158,8 @@ private fun CalcState.equals(): CalcState {
 
     if (op != null && acc != null) {
         val value = currentValue()
-        val result = commit(acc, value, op) ?: return failed(op)
+        val outcome = commit(acc, value, op)
+        val result = outcome.value ?: return failed(op, outcome.tooSmall)
         return copy(
             lastOp = op,
             lastOperand = value,
@@ -165,7 +175,8 @@ private fun CalcState.equals(): CalcState {
     val last = lastOp
     if (last != null) {
         val base = if (entry != null) currentValue() else current
-        val again = commit(base, lastOperand ?: 0.0, last) ?: return failed(last)
+        val outcome = commit(base, lastOperand ?: 0.0, last)
+        val again = outcome.value ?: return failed(last, outcome.tooSmall)
         return copy(current = again, entry = null, settled = true)
     }
 
@@ -188,11 +199,21 @@ private fun CalcState.percent(): CalcState {
     // The finite check comes before the rounding for the same reason.
     val raw = if (share) (acc ?: 0.0) / 100.0 * value else value / 100.0
     if (!raw.isFinite()) return failed(op)
+    // A nonzero number over a hundred can underflow to zero at the bottom of the
+    // double range. Saying "0" there is a lie, so it says the answer is too small.
+    if (raw == 0.0 && value != 0.0) return failedSmall()
     val result = roundToDigits(raw)
     if (!result.isFinite()) return failed(op)
+    if (result == 0.0 && value != 0.0) return failedSmall()
 
     return if (pending) {
-        copy(current = result, entry = numberToEntry(result), settled = false, fresh = true)
+        copy(
+            current = result,
+            entry = numberToEntry(result),
+            settled = false,
+            fresh = true,
+            computed = true
+        )
     } else {
         copy(current = result, entry = null, settled = true, fresh = false)
     }
@@ -202,7 +223,7 @@ private fun CalcState.toggleSign(): CalcState {
     val s = if (error != null) CalcState() else this
     val e = s.entry
     return if (e != null) {
-        s.copy(entry = if (e.startsWith("-")) e.substring(1) else "-$e")
+        s.copy(entry = if (e.startsWith("-")) e.substring(1) else "-$e", computed = false)
     } else {
         s.copy(current = roundToDigits(s.current * -1.0))
     }
@@ -214,26 +235,45 @@ private fun CalcState.backspace(): CalcState {
 
     val e = entry ?: return this
     val cut = e.dropLast(1)
-    return copy(entry = if (cut.isEmpty() || cut == "-") null else cut)
+    return copy(entry = if (cut.isEmpty() || cut == "-") null else cut, computed = false)
 }
 
 // ---------------------------------------------------------------- maths
 
-/** Returns null when the result cannot be shown. */
-private fun commit(a: Double, b: Double, op: Operator): Double? {
+/**
+ * The outcome of one operation, so a failure can say which failure it was.
+ *
+ * [value] is null when the result cannot be shown at all; [tooSmall] then says
+ * whether it vanished below zero (an underflow) rather than running off the top.
+ */
+private class Outcome(val value: Double?, val tooSmall: Boolean = false)
+
+private fun commit(a: Double, b: Double, op: Operator): Outcome {
     val result = when (op) {
         Operator.ADD -> a + b
         Operator.SUBTRACT -> a - b
         Operator.MULTIPLY -> a * b
         Operator.DIVIDE -> if (b == 0.0) Double.NaN else a / b
     }
-    if (!result.isFinite()) return null
-    return roundToDigits(result)
+    if (!result.isFinite()) return Outcome(null)
+    val rounded = roundToDigits(result)
+    // Both operands real and the answer zero: the true value is smaller than a double
+    // can hold. That is an underflow, not a zero. Addition and subtraction are exempt
+    // because there a zero answer is real (5 - 5).
+    val vanished = rounded == 0.0 && a != 0.0 && b != 0.0 &&
+        (op == Operator.MULTIPLY || op == Operator.DIVIDE)
+    return if (vanished) Outcome(null, tooSmall = true) else Outcome(rounded)
 }
 
-private fun failed(op: Operator?): CalcState = CalcState(
-    error = if (op == Operator.DIVIDE) "Can\u2019t divide by zero" else "Result is too large"
+private fun failed(op: Operator?, tooSmall: Boolean = false): CalcState = CalcState(
+    error = when {
+        tooSmall -> "Result is too small"
+        op == Operator.DIVIDE -> "Can\u2019t divide by zero"
+        else -> "Result is too large"
+    }
 )
+
+private fun failedSmall(): CalcState = CalcState(error = "Result is too small")
 
 /**
  * Round away the tiny errors binary floating point leaves behind:
@@ -260,12 +300,15 @@ object Display {
     fun value(state: CalcState): String {
         state.error?.let { return it }
         val entry = state.entry ?: return number(state.current)
-        // A percent result with an operator pending is a finished number written into
-        // the entry string, so it would otherwise be typed out as a run of zeros:
-        // 1e-9 became "0.000000001", and on a phone's display that reads as zero. It
-        // goes through the same formatting as any other finished number instead.
-        entry.toDoubleOrNull()?.let { parsed ->
-            if (parsed != 0.0 && abs(parsed) < 1e-6) return number(parsed)
+        // Only a value the engine computed may be reformatted. A string the user is
+        // typing is shown exactly as pressed, digit for digit, for as long as they are
+        // pressing: 0.000000123456789 must not turn into an exponent under the finger.
+        // A computed percent result that is tiny does go through [number], because
+        // "0.000000001" reads as zero on a phone.
+        if (state.computed) {
+            entry.toDoubleOrNull()?.let { parsed ->
+                if (parsed != 0.0 && abs(parsed) < 1e-6) return number(parsed)
+            }
         }
         return entryText(entry)
     }

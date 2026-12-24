@@ -1,3 +1,5 @@
+import java.util.zip.ZipFile
+
 import java.io.File
 import java.util.Properties
 
@@ -42,16 +44,33 @@ val keystoreProps = Properties().apply {
 // the APK on the store names a revision that does not contain its own source. That
 // happened once, on 8.33. The release tasks now refuse a working tree that differs
 // from HEAD, so the stamp can only ever be the commit the artifact was built from.
-fun gitDirty(root: File): String {
-    // Tracked changes only: build tools drop untracked scratch files (Kotlin's
-    // .kotlin/sessions, for one) while they run, and those are not source.
-    val process = ProcessBuilder("git", "status", "--porcelain", "--untracked-files=no")
+fun git(root: File, vararg args: String): String {
+    val process = ProcessBuilder(listOf("git") + args)
         .directory(root)
         .redirectErrorStream(true)
         .start()
     val output = process.inputStream.bufferedReader().readText().trim()
     process.waitFor()
     return output
+}
+
+/** Tracked changes only: build tools drop untracked scratch files while they run. */
+fun gitDirty(root: File): String = git(root, "status", "--porcelain", "--untracked-files=no")
+
+/**
+ * The revision this build is built from, or a failure.
+ *
+ * A linked worktree, or a directory that is not a repository at all, makes AGP write
+ * NO_VALID_GIT_FOUND into the stamp - an artifact that cannot name its own commit.
+ * That is refused here rather than shipped.
+ */
+fun gitRevision(root: File): String {
+    val revision = git(root, "rev-parse", "HEAD")
+    check(Regex("^[0-9a-f]{40}$").matches(revision)) {
+        "this build cannot name the commit it is built from: git rev-parse HEAD said " +
+            "\"$revision\". A release artifact has to carry its own revision."
+    }
+    return revision
 }
 
 android {
@@ -63,8 +82,8 @@ android {
         applicationId = "com.nastybaster.pocketcalc"
         minSdk = 24
         targetSdk = 36
-        versionCode = 42
-        versionName = "8.34"
+        versionCode = 43
+        versionName = "8.35"
     }
 
     signingConfigs {
@@ -143,12 +162,56 @@ dependencies {
 tasks.matching { it.name.startsWith("extract") && it.name.endsWith("VersionControlInfo") }
     .configureEach { outputs.upToDateWhen { false } }
 
-tasks.matching { it.name == "bundleRelease" || it.name == "assembleRelease" }.configureEach {
+// Every task that produces or signs a release artifact, not just the two entry points:
+// calling packageRelease directly skipped the guard entirely.
+tasks.matching {
+    it.name in setOf(
+        "assembleRelease",
+        "bundleRelease",
+        "packageRelease",
+        "packageReleaseBundle",
+        "signReleaseBundle"
+    )
+}.configureEach {
     doFirst {
         val dirty = gitDirty(rootDir)
         check(dirty.isEmpty()) {
             "the working tree is not clean, so the artifact's stamped revision would not " +
                 "be the source it was built from:\n$dirty"
         }
+        gitRevision(rootDir)
     }
 }
+
+/**
+ * The stamp inside the finished artifact, compared with HEAD.
+ *
+ * The guard above can only check the state before the build. This reads the revision
+ * AGP actually wrote into the APK and the AAB and fails the build if either disagrees
+ * with the commit it was built from, so an artifact that cannot name its own commit is
+ * never produced.
+ */
+val verifyReleaseStamp = tasks.register("verifyReleaseStamp") {
+    doLast {
+        val expected = gitRevision(rootDir)
+        val artifacts = listOf(
+            File(projectDir, "build/outputs/apk/release/app-release.apk") to "META-INF/version-control-info.textproto",
+            File(projectDir, "build/outputs/bundle/release/app-release.aab") to "base/root/META-INF/version-control-info.textproto"
+        )
+        for ((file, entry) in artifacts) {
+            if (!file.isFile) continue
+            val stamp = ZipFile(file).use { zip ->
+                val item = zip.getEntry(entry) ?: error("${file.name} carries no ${entry}")
+                zip.getInputStream(item).bufferedReader().readText()
+            }
+            val revision = Regex("revision: \"([^\"]+)\"").find(stamp)?.groupValues?.get(1)
+            check(revision == expected) {
+                "${file.name} is stamped ${revision ?: "nothing"} but was built from $expected"
+            }
+            println("stamp ok: ${file.name} carries $revision")
+        }
+    }
+}
+
+tasks.matching { it.name == "assembleRelease" || it.name == "bundleRelease" }
+    .configureEach { finalizedBy(verifyReleaseStamp) }
