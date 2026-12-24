@@ -16,7 +16,18 @@
         <item name="android:navigationBarColor">@color/paper</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowSplashScreenBackground">@color/splash_ink</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_system_icon</item>
+        <!-- The mark, at the 192 dp the platform sizes this slot to, in five
+             densities so the outline is not resampled on the way in.
+
+             It used to be empty here, on the reasoning that the mark appears once,
+             at frame 0 of our own animation, and a second copy at a size we do not
+             control would be worse. Anton saw what that actually costs: the
+             trampoline shows the mark, then this activity's starting window draws a
+             blank #111114 plate for a frame or two, then the animation draws the mark
+             again. The blank plate between two marks reads as a black gap, which is
+             worse than a size step, so the step is now the accepted trade: 260 dp on
+             the trampoline, 192 dp here, 260 dp in the animation. -->
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_mark_icon</item>
     </style>
 
     <style name="Theme.PocketCalc.Trampoline" parent="android:Theme.Material.NoActionBar">

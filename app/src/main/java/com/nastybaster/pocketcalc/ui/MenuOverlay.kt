@@ -402,7 +402,11 @@ private fun SingleColumnPage(
             headerTop = headerTop,
             closeMorph = (tMs / 180f).coerceIn(0f, 1f),
             drawCrest = tall,
-            crestHeight = if (tall) 56.dp else 36.dp,
+            // 44 dp, not 56: the old frame drew the mark at 31 dp and the first crop
+            // drew it at the full 56, and Anton asked for the midpoint. The two-column
+            // page gets the same treatment, since the same crop had taken its mark from
+            // 14 dp to 36.
+            crestHeight = if (tall) 44.dp else 25.dp,
             onClose = onClose
         )
         ThemeSection(theme, alpha, tMs, onPickTheme)
@@ -452,7 +456,7 @@ private fun TwoColumnPage(
             headerTop = headerTop,
             // Already an X: no fold on the two-column page, at any moment.
             closeMorph = 1f,
-            crestHeight = 36.dp,
+            crestHeight = 25.dp,
             onClose = onClose
         )
         Row(
