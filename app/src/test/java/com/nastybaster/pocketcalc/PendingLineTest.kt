@@ -52,9 +52,9 @@ class PendingLineTest {
     }
 
     @Test
-    fun `a third is still shown to twelve digits`() {
+    fun `a third is shown to fifteen digits`() {
         var state = type("1").reduce(CalcAction.Op(Operator.DIVIDE))
         state = state.copy(entry = "3").reduce(CalcAction.Equals)
-        assertEquals("0.333333333333", Display.value(state))
+        assertEquals("0.333333333333333", Display.value(state))
     }
 }

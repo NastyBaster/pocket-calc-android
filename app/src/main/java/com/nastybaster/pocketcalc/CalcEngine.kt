@@ -72,6 +72,15 @@ data class CalcState(
 /** How many digits a single number may have. */
 private const val MAX_DIGITS = 15
 
+/**
+ * How many significant digits a computed result keeps.
+ *
+ * Fifteen is what a double holds exactly, so nothing a user can enter is lost by a
+ * calculation on it, and it is still short enough to cut the sixteen and seventeen
+ * digit binary tails that a sum like 0.1 + 0.2 leaves behind.
+ */
+private const val SIGNIFICANT_DIGITS = 15
+
 /** Apply one action and return the next state. */
 fun CalcState.reduce(action: CalcAction): CalcState = when (action) {
     is CalcAction.Digit -> digit(action.digit)
@@ -283,7 +292,11 @@ internal fun roundToDigits(n: Double): Double {
     // Total on purpose: BigDecimal throws on Infinity and NaN, so a rounding helper
     // must never be the place a calculation dies.
     if (!n.isFinite()) return n
-    val rounded = BigDecimal(n).round(MathContext(12)).toDouble()
+    // Fifteen significant digits, not twelve: a double is exact to fifteen, so a real
+    // fifteen-digit answer survives whole - 555555555555555 / 5 is 111111111111111 and
+    // used to be cut to 111111111111000 - while a binary tail, which runs to sixteen or
+    // seventeen digits, is still cut (0.1 + 0.2 is 0.30000000000000004 and rounds to 0.3).
+    val rounded = BigDecimal(n).round(MathContext(SIGNIFICANT_DIGITS)).toDouble()
     return if (rounded == 0.0) 0.0 else rounded // also turns -0.0 into 0.0
 }
 
@@ -355,13 +368,15 @@ object Display {
         if (!n.isFinite()) return if (n > 0) "Infinity" else "\u2212Infinity"
         val magnitude = abs(n)
         if (magnitude != 0.0 && (magnitude >= 1e15 || magnitude < 1e-6)) {
-            var exp = String.format(Locale.US, "%.6e", n)
+            // Fifteen significant digits, like every other result: %.6e cut 1e30's
+            // neighbour 9.99999999999998e29 down to "1e30", which is a different number.
+            var exp = String.format(Locale.US, "%.14e", n)
             exp = Regex("(\\.\\d*?)0+e").replace(exp, "$1e")
             exp = exp.replace(".e", "e")
             return exp.replace("e+", "e").replace("-", "\u2212")
         }
         // Not rounded again here. The arithmetic already rounds its own results
-        // (roundToDigits, twelve significant digits, which is what hides 0.30000000000000004);
+        // (roundToDigits, fifteen significant digits, which is what hides 0.30000000000000004);
         // doing it a second time in the formatter is what turned a typed
         // 5555555555555 into 5555555555600 on the pending line. BigDecimal.valueOf
         // gives the shortest decimal that round-trips, so the number shown is the
@@ -374,8 +389,12 @@ object Display {
     /** The number being typed, grouped, keeping a trailing decimal point visible. */
     private fun entryText(entry: String): String {
         if (entry.isEmpty()) return "0"
-        val negative = entry.startsWith("-")
-        val body = if (negative) entry.substring(1) else entry
+        val signed = entry.startsWith("-")
+        val body = if (signed) entry.substring(1) else entry
+        // A minus on a zero is kept in the entry - press +/-, then 5, and the 5 should
+        // be negative - but it is never drawn: "−0" is a thing a calculator can show
+        // and should not.
+        val negative = signed && body.toDoubleOrNull() != 0.0
         val parts = body.split(".")
         val whole = if (parts[0].isEmpty()) "0" else parts[0]
         val grouped = Regex("\\B(?=(\\d{3})+(?!\\d))").replace(whole, "\u2009")
