@@ -12,10 +12,14 @@ An offline calculator with five colour themes and a matching launcher icon.
 A calculator that does one thing: it adds up, and it does it without asking for
 anything.
 
-No permissions. No internet. No ads. No analytics. No account. Nothing you type
-ever leaves the phone, because the app has no way to send it anywhere: it does
-not have the internet permission at all. It works in aeroplane mode, on a plane,
-in a basement and on a phone with no SIM card in it.
+No internet. No ads. No analytics. No account. Nothing you type ever leaves the
+phone, because the app has no way to send it anywhere: it does not have the
+internet permission at all. It works in aeroplane mode, on a plane, in a
+basement and on a phone with no SIM card in it.
+
+One permission, and it is optional in practice: VIBRATE, so a key can be felt as
+well as heard. Turn the sound mode to Silence and the app does not touch the
+motor. There is nothing else: no location, no storage, no contacts, no camera.
 
 WHAT IT DOES
 
