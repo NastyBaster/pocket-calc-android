@@ -29,10 +29,15 @@ personal information. The numbers you type are held in memory while the app is
 open and are used only to calculate and to draw the screen.</p>
 
 <h2>What the app stores on your phone</h2>
-<p>Two settings: which colour theme you last chose, so the app opens in the same
-colours next time, and which sound mode you last chose. They are kept in the
-app's private storage, are never sent anywhere, and are deleted when you uninstall
-the app. Nothing else is saved.</p>
+<p>Three settings: which colour theme you last chose, so the app opens in the same
+colours next time, which sound mode you last chose, and whether full screen was on.
+They are kept in the app's private storage and are never sent anywhere by the app.</p>
+
+<p>Android's own backup service may include them in a device backup if you have
+backup turned on in your phone's settings, which is why they can come back after a
+reinstall. That backup is between you and Google, not something the app does: it
+has no network access and cannot send anything itself. Clearing the app's data, or
+uninstalling it with backup off, removes the settings for good.</p>
 
 <h2>Permissions</h2>
 <p>The app asks for no permissions that Android shows you or asks you to grant.
