@@ -1,3 +1,4 @@
+import java.io.File
 import java.util.Properties
 
 plugins {
@@ -7,12 +8,32 @@ plugins {
     id("app.cash.paparazzi")
 }
 
-// Signing details live in keystore.properties, outside the build script.
-// If that file is absent the release build simply comes out unsigned.
-val keystorePropsFile = rootProject.file("keystore.properties")
-val hasKeystore = keystorePropsFile.exists()
+// Signing details live in keystore.properties, outside the build script and outside
+// the repository: the key that signs an app for Play is the app's identity, and it
+// must never be in git. The file is looked for in the places a release machine keeps
+// it, first match wins:
+//
+//   1. -PkeystoreProps=/path/to/keystore.properties, or POCKET_CALC_KEYSTORE_PROPS
+//   2. ~/.pocket-calc/keystore.properties
+//   3. <repo>/keystore.properties            (git-ignored, for a one-off local build)
+//   4. <parent of the repo>/keys/keystore.properties
+//
+// storeFile inside that file is resolved relative to the file itself. If none of the
+// four exists the release build simply comes out unsigned, which is what a fresh
+// clone should do.
+val signingPropsFile: File? = run {
+    val named = (findProperty("keystoreProps") as String?)
+        ?: System.getenv("POCKET_CALC_KEYSTORE_PROPS")
+    listOfNotNull(
+        named?.let { file(it) },
+        File(System.getProperty("user.home"), ".pocket-calc/keystore.properties"),
+        rootProject.file("keystore.properties"),
+        rootProject.projectDir.parentFile?.resolve("keys/keystore.properties")
+    ).firstOrNull { it.isFile }
+}
+val hasKeystore = signingPropsFile != null
 val keystoreProps = Properties().apply {
-    if (hasKeystore) keystorePropsFile.inputStream().use { load(it) }
+    signingPropsFile?.inputStream()?.use { load(it) }
 }
 
 android {
@@ -31,7 +52,7 @@ android {
     signingConfigs {
         if (hasKeystore) {
             create("release") {
-                storeFile = rootProject.file(keystoreProps.getProperty("storeFile"))
+                storeFile = signingPropsFile!!.parentFile.resolve(keystoreProps.getProperty("storeFile"))
                 storePassword = keystoreProps.getProperty("storePassword")
                 keyAlias = keystoreProps.getProperty("keyAlias")
                 keyPassword = keystoreProps.getProperty("keyPassword")
