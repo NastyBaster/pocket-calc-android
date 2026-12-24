@@ -5,8 +5,22 @@ calculator as the web version at https://nastybaster.github.io/pocket-calc/,
 rebuilt as a real Android app: same buttons, same behaviour, five colour themes,
 and a home screen icon that changes with the theme.
 
-It works offline, the only thing it asks the phone for is vibration, and it is small on purpose. The whole
-calculator is about 900 lines of Kotlin, and it is meant to be read.
+It works offline, the only thing it asks the phone for is vibration, and it is small on purpose. The code
+is meant to be read.
+
+## What is new in 8.38
+
+Fixes from the check before the Play release.
+
+- The menu is readable at the largest text size. A phone held upright was given the two
+  landscape columns, each one or two letters wide. It keeps one column now and scrolls,
+  and the theme names wrap onto more rows instead of being cut.
+- The number on the display survives a change between light and dark mode, a change of
+  text size, and Android reclaiming the app in the background.
+- Enter on a hardware keyboard calculates. It used to open the menu. After Tab or an arrow key it still presses the focused key.
+- A percent result of 1e15 or more is shown with an exponent. It used to be written out
+  in full and run off the display.
+- New store screenshots and feature graphic, and store texts that match the app.
 
 ## What is new in 8.24
 

@@ -77,12 +77,15 @@ class MainActivity : ComponentActivity() {
     /** Whether the status bar is hidden. On by default: he wants the whole screen. */
     private val fullScreen = mutableStateOf(true)
 
+    private val enterKey = EnterKey()
+
     private lateinit var themeStore: ThemeStore
     private lateinit var soundStore: SoundStore
     private lateinit var fullScreenStore: FullScreenStore
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        restoreCalc(savedInstanceState?.getStringArray(SAVED_CALC))?.let { state.value = it }
 
         // Draw behind the status bar and the navigation bar, so the calculator
         // really is the whole screen. CalcScreen pads its own content clear of them.
@@ -258,6 +261,30 @@ class MainActivity : ComponentActivity() {
         LauncherIcon.apply(this, theme.value)
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putStringArray(SAVED_CALC, state.value.save())
+    }
+
+    /**
+     * Enter is taken here, before the focused button can have it. See [EnterKey].
+     * Both halves of the press are taken, because a button fires on the way up.
+     */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val isEnter = event.keyCode == KeyEvent.KEYCODE_ENTER ||
+            event.keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER
+        val equals = if (isEnter || event.action == KeyEvent.ACTION_DOWN) {
+            enterKey.isEquals(event.keyCode)
+        } else {
+            false
+        }
+        if (!equals || menuOpen.value) return super.dispatchKeyEvent(event)
+        if (event.action == KeyEvent.ACTION_DOWN) {
+            state.value = state.value.reduce(CalcAction.Equals)
+        }
+        return true
+    }
+
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         val action = actionFor(event) ?: return super.onKeyDown(keyCode, event)
         state.value = state.value.reduce(action)
@@ -283,6 +310,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private companion object {
+        /** Where the calculator is kept in the saved instance state. */
+        const val SAVED_CALC = "calc"
+
         /** Side of the bitmap handed to the task description, in pixels. */
         const val TASK_ICON_PX = 256
     }
