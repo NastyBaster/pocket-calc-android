@@ -43,7 +43,9 @@ val keystoreProps = Properties().apply {
 // happened once, on 8.33. The release tasks now refuse a working tree that differs
 // from HEAD, so the stamp can only ever be the commit the artifact was built from.
 fun gitDirty(root: File): String {
-    val process = ProcessBuilder("git", "status", "--porcelain")
+    // Tracked changes only: build tools drop untracked scratch files (Kotlin's
+    // .kotlin/sessions, for one) while they run, and those are not source.
+    val process = ProcessBuilder("git", "status", "--porcelain", "--untracked-files=no")
         .directory(root)
         .redirectErrorStream(true)
         .start()
