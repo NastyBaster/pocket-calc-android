@@ -9,6 +9,11 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import android.widget.Toast
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.selected
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -681,15 +686,9 @@ private fun AboutSection(alpha: Float, tMs: Int, lineHeight: androidx.compose.ui
                         modifier = Modifier
                             .clip(RoundedCornerShape(10.dp))
                             .border(1.dp, LocalMenuInk.current.line(0.18f), RoundedCornerShape(10.dp))
-                            .pointerInput(privacyUrl) {
-                                detectTapGestures {
-                                    runCatching {
-                                        context.startActivity(
-                                            Intent(Intent.ACTION_VIEW, Uri.parse(privacyUrl))
-                                        )
-                                    }
-                                }
-                            }
+                            // A real click action, so TalkBack, a keyboard and a switch
+                            // device can all reach it, not just a finger.
+                            .clickable(role = Role.Button) { openPrivacy(context, privacyUrl) }
                             .padding(horizontal = 14.dp, vertical = 9.dp)
                     )
                     Spacer(Modifier.width(12.dp))
@@ -719,7 +718,9 @@ private fun ThemeSwatch(
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
             .background(if (selected) m.wash(0.06f) else Color.Transparent)
-            .pointerInput(theme) { detectTapGestures { onPick() } }
+            // A choice, not an action: selected state and radio role, so a screen
+            // reader says "Theme Amber, selected" rather than just "Theme Amber".
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onPick)
             .semantics { contentDescription = "Theme ${theme.name}" }
             .padding(vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -745,6 +746,7 @@ private fun ThemeSwatch(
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun SoundOption(
     mode: SoundMode,
@@ -766,10 +768,17 @@ private fun SoundOption(
                     Modifier
                 }
             )
-            .pointerInput(mode) {
-                detectTapGestures(onTap = { onPick() }, onLongPress = { onLongPress() })
+            // Click action and role for accessibility; the long press stays as a
+            // pointer gesture because it is a shortcut, not the way in.
+            .combinedClickable(
+                role = Role.RadioButton,
+                onClick = onPick,
+                onLongClick = onLongPress
+            )
+            .semantics {
+                contentDescription = "Sound ${mode.label}"
+                this.selected = selected
             }
-            .semantics { contentDescription = "Sound ${mode.label}" }
             .padding(vertical = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
@@ -966,7 +975,7 @@ private fun CloseButton(alpha: Float, onClick: () -> Unit) {
         Modifier
             .size(44.dp)
             .clip(CircleShape)
-            .pointerInput(Unit) { detectTapGestures { onClick() } }
+            .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = "Close the menu" }
     ) {
         val stroke = size.width * 0.06f
@@ -1010,6 +1019,25 @@ private fun DrawScope.fullScreenGlyph(ink: Color) {
 @Composable
 private fun FullScreenGlyph(ink: Color, modifier: Modifier) {
     Canvas(modifier) { fullScreenGlyph(ink) }
+}
+
+/**
+ * Open the privacy policy, or say so if there is nothing on this device that can.
+ *
+ * The old code wrapped startActivity in runCatching and threw the result away, so a
+ * phone with no browser got a tap that did nothing at all: no page, no message, no
+ * hint that anything was meant to happen. A dead tap reads as a broken app.
+ */
+private fun openPrivacy(context: android.content.Context, url: String) {
+    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+    val handler = intent.resolveActivity(context.packageManager)
+    if (handler == null) {
+        Toast.makeText(context, "No browser on this device to open $url", Toast.LENGTH_LONG).show()
+        return
+    }
+    runCatching { context.startActivity(intent) }.onFailure {
+        Toast.makeText(context, "No browser on this device to open $url", Toast.LENGTH_LONG).show()
+    }
 }
 
 private fun versionName(context: android.content.Context): String = runCatching {
