@@ -47,11 +47,8 @@ class FeatureGraphicTest {
         for (digit in "128") state = state.reduce(CalcAction.Digit(digit))
         state = state.reduce(CalcAction.Op(Operator.MULTIPLY))
         for (digit in "64") state = state.reduce(CalcAction.Digit(digit))
-        state = state.reduce(CalcAction.Equals)
-        // The engine clears the small line on equals: it only ever carries a pending
-        // operation. So the result stays on the big line and a fresh multiply puts a
-        // pending operation back above it - the same shape the store screenshots use.
-        state = state.reduce(CalcAction.Op(Operator.MULTIPLY))
+        // Deliberately before equals: the small line carries the pending operation and
+        // the big line the number being typed, which is the app's own in-progress state.
         val sum = state
         paparazzi.snapshot(name = "feature-top") {
             PocketCalcTheme(CalcTheme.AMBER) {

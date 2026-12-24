@@ -27,6 +27,12 @@ import org.junit.Test
  * phone is. Each side is well inside Play's 320 to 3840 range. The PNGs are flattened
  * to RGB before they go up, because Play wants no alpha channel.
  *
+ * Paparazzi writes the snapshot at 1.367 px per dp whatever density is configured, so
+ * a 411 by 731 dp screen lands as 562 by 1000 px. Raising the dpi does not change it;
+ * only a wider dp layout would, and that would change the app's proportions. The PNGs
+ * are therefore upscaled to 1080 by 1920 outside the render when a bigger file is
+ * wanted, and the layout stays the phone's.
+ *
  * Record them with
  *
  *   ./gradlew :app:recordPaparazziDebug --tests '*StoreShot*'
@@ -53,11 +59,11 @@ class StoreShotPortraitTest {
     @get:Rule
     val paparazzi = Paparazzi(
         deviceConfig = DeviceConfig(
-            screenWidth = 1646,
-            screenHeight = 2926,
+            screenWidth = 1080,
+            screenHeight = 1920,
             xdpi = 420,
             ydpi = 420,
-            density = Density.XXXHIGH,
+            density = Density.XXHIGH,
             orientation = ScreenOrientation.PORTRAIT,
             softButtons = false
         ),
@@ -123,11 +129,11 @@ class StoreShotLandscapeTest {
     @get:Rule
     val paparazzi = Paparazzi(
         deviceConfig = DeviceConfig(
-            screenWidth = 2926,
-            screenHeight = 1646,
+            screenWidth = 1920,
+            screenHeight = 1080,
             xdpi = 420,
             ydpi = 420,
-            density = Density.XXXHIGH,
+            density = Density.XXHIGH,
             orientation = ScreenOrientation.LANDSCAPE,
             softButtons = false
         ),
