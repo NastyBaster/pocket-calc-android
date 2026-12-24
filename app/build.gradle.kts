@@ -137,6 +137,12 @@ dependencies {
     // again here: the two have to match, and the plugin is the one that knows.
 }
 
+// The VCS stamp is a cached task output, so it can survive a new commit and be
+// copied into the next artifact - which is exactly how a build can name the wrong
+// revision with a clean tree. It is regenerated for every release build.
+tasks.matching { it.name.startsWith("extract") && it.name.endsWith("VersionControlInfo") }
+    .configureEach { outputs.upToDateWhen { false } }
+
 tasks.matching { it.name == "bundleRelease" || it.name == "assembleRelease" }.configureEach {
     doFirst {
         val dirty = gitDirty(rootDir)
