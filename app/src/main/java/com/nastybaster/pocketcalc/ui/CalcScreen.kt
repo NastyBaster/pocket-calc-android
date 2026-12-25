@@ -5,7 +5,9 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -22,6 +24,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
@@ -55,14 +59,20 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -97,6 +107,47 @@ private val MaxWideWidth = 900.dp
  */
 private const val DisplayShare = 0.26f
 
+/** The height every key keeps, whatever the window does. The listing promises it. */
+private val KeyFloor = 48.dp
+
+/** How many rows the portrait keypad has. */
+private const val KeyRows = 5
+
+/** What the display needs at font scale 1.0 to show both lines, before the scale is applied. */
+private const val DisplayFloorDp = 92f
+
+/** Rough height of the header row, used only to decide whether the pad must scroll. */
+private const val HeaderRoomDp = 56f
+
+/**
+ * The smallest the big number is ever drawn. A fifteen digit number at this size still
+ * fits a phone's display, so this floor is only reached by a string nobody types.
+ */
+private const val SmallestValueSp = 12f
+
+/**
+ * How much of the display's text box the small line above the number may take when
+ * there is something on it.
+ *
+ * It used to be a fixed 14.4 sp, which on a phone is a line you have to look for: he
+ * could not read the pending operation at all. The box is tall and the number is drawn
+ * to fit whatever is left, so the small line can have real room and the number pays for
+ * it - which is the trade he asked for.
+ */
+private const val SecondaryShare = 0.30f
+
+/**
+ * How much bigger the number stays than the line above it, at every size.
+ *
+ * Without this the two sizes could cross: a long value is width-limited, so it can be
+ * forced smaller than a short expression, and then the label would be the biggest thing
+ * on the display. When they would cross, the small line gives way.
+ */
+private const val MainOverSecondary = 1.7f
+
+/** The smallest the small line is ever drawn. Below this it stops being readable. */
+private const val SmallestSecondarySp = 11f
+
 /**
  * Whether the page's own controls answer touches.
  *
@@ -106,6 +157,19 @@ private const val DisplayShare = 0.26f
  * touches at its own surface as well; this is the second lock on the same door.
  */
 val LocalPageInputEnabled = compositionLocalOf { true }
+
+/**
+ * The short side of the key a glyph is being drawn in.
+ *
+ * A key's size is not known until it has been measured, and it is not one number: the
+ * pad's keys, the landscape rails' keys and a tablet's keys are three different sizes,
+ * and within one layout the bottom row is shorter than the rest. A glyph drawn at a
+ * fixed letter size therefore looks smaller the bigger its key gets, which is what
+ * Anton saw - small digits floating in large keys.
+ *
+ * So [Key] publishes its own short side here and every glyph asks for a share of it.
+ */
+internal val LocalKeySide = compositionLocalOf { 0.dp }
 
 /**
  * The calculator screen.
@@ -155,6 +219,17 @@ fun CalcScreen(
     // The navigation bar is never hidden, so the menu's content has to stay above it
     // even though the menu's own background runs to the bottom of the window.
     val navBar = with(density) { WindowInsets.safeDrawing.getBottom(density).toDp() }
+    // ... and on a phone held sideways the same bar is a band down one side instead,
+    // which side depending on which way the phone is turned. The menu keeps clear of
+    // both edges rather than only the bottom, so the crest, the section labels and the
+    // close mark are never drawn under a bar in either rotation.
+    val layoutDirection = LocalLayoutDirection.current
+    val navStart = with(density) {
+        WindowInsets.safeDrawing.getLeft(density, layoutDirection).toDp()
+    }
+    val navEnd = with(density) {
+        WindowInsets.safeDrawing.getRight(density, layoutDirection).toDp()
+    }
 
     // Where the camera is decides whether the page may run up into the cutout.
     //
@@ -194,6 +269,9 @@ fun CalcScreen(
             headerTop = headerTop,
             contentPadding = headerPadding,
             bottomInset = navBar,
+            topInset = if (fullScreen) 0.dp else topInset,
+            startInset = navStart,
+            endInset = navEnd,
             initialTimeMs = menuInitialTimeMs
         )
     }
@@ -276,14 +354,27 @@ fun CalcScreen(
             // keypad is the thing that grows on a big screen. On a window too
             // short for that to leave the keypad any room, fall back to the old
             // proportional split, which at least keeps five usable rows.
-            val roomForKeys = maxHeight >= 500.dp
+            // The floor the store listing promises: every key is at least 48 dp tall,
+            // and the result never disappears. The order of concessions is fixed - the
+            // display gives up its blank space first, the keys keep their floor, and the
+            // keypad scrolls only when even that does not fit. A key that shrinks to ten
+            // dp because the window is short is a key that cannot be pressed.
+            val keypadFloor = KeyFloor * KeyRows + metrics.gap * (KeyRows - 1)
+            val displayFloor = metrics.dp(DisplayFloorDp) * LocalDensity.current.fontScale.coerceIn(1f, 2f)
+            val headerRoom = metrics.dp(HeaderRoomDp)
+            val scrollKeys = maxHeight < displayFloor + keypadFloor + headerRoom
+            val roomForKeys = !scrollKeys
             // A tablet does not need a taller display, it needs a bigger keypad:
             // the panel keeps a smaller share of a big screen and stops growing
             // earlier, so the empty space above the number does not grow with it.
-            val displayHeight = if (wide) {
-                (maxHeight * 0.19f).coerceIn(120.dp, 260.dp) + recovered
+            val displayHeight = if (scrollKeys) {
+                // Tight window: the display gives up its blank space and keeps only what
+                // the two lines need at this text size.
+                displayFloor + recovered
+            } else if (wide) {
+                (maxHeight * 0.19f).coerceIn(displayFloor, 260.dp) + recovered
             } else {
-                (maxHeight * DisplayShare).coerceIn(120.dp, 300.dp) + recovered
+                (maxHeight * DisplayShare).coerceIn(displayFloor, 300.dp) + recovered
             }
 
             Column(
@@ -297,16 +388,7 @@ fun CalcScreen(
                         vertical = metrics.dp(8f).coerceIn(8.dp, 20.dp)
                     )
             ) {
-                val displayModifier = if (roomForKeys) {
-                    Modifier.fillMaxWidth().height(displayHeight)
-                } else {
-                    Modifier.fillMaxWidth().weight(0.72f)
-                }
-                val keypadModifier = if (roomForKeys) {
-                    Modifier.fillMaxWidth().weight(1f)
-                } else {
-                    Modifier.fillMaxWidth().weight(1.9f)
-                }
+                val displayModifier = Modifier.fillMaxWidth().height(displayHeight)
 
                 Header(palette, metrics, onOpenMenu)
 
@@ -314,12 +396,48 @@ fun CalcScreen(
 
                 Spacer(Modifier.height(metrics.gap + 2.dp))
 
-                Keypad(
-                    armed = armed,
-                    metrics = metrics,
-                    onAction = onAction,
-                    modifier = keypadModifier
-                )
+                if (scrollKeys) {
+                    // Last resort: the keys keep their 48 dp and the pad scrolls. A cut
+                    // row alone reads as a drawing fault, not as "there is more below",
+                    // so when the pad really does overflow its bottom edge fades into
+                    // the page. A gradient over the content, not a bar and not a handle:
+                    // nothing you could mistake for a control.
+                    val padScroll = rememberScrollState()
+                    Box(Modifier.fillMaxWidth().weight(1f)) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalScroll(padScroll)
+                        ) {
+                            Keypad(
+                                armed = armed,
+                                metrics = metrics,
+                                onAction = onAction,
+                                modifier = Modifier.fillMaxWidth().height(keypadFloor)
+                            )
+                        }
+                        if (padScroll.canScrollForward) {
+                            Box(
+                                Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .fillMaxWidth()
+                                    .height(28.dp)
+                                    .background(
+                                        Brush.verticalGradient(
+                                            listOf(Color.Transparent, palette.paper)
+                                        )
+                                    )
+                            )
+                        }
+                    }
+                } else {
+                    Keypad(
+                        armed = armed,
+                        metrics = metrics,
+                        onAction = onAction,
+                        modifier = Modifier.fillMaxWidth().weight(1f)
+                    )
+                }
             }
             menuHeaderTop.value = topInset + metrics.dp(8f).coerceIn(8.dp, 20.dp) + 4.dp
             menuPadding.value = metrics.dp(12f).coerceIn(14.dp, 32.dp)
@@ -384,19 +502,70 @@ internal fun Header(
             .padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            text = "POCKET CALCULATOR",
-            color = palette.inkDim,
-            fontSize = metrics.sp(12f),
-            fontWeight = FontWeight.Medium,
-            letterSpacing = 0.09.em,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
-        )
+        BoxWithConstraints(modifier = Modifier.weight(1f)) {
+            // The title follows the system text size, but only so far: past the cap it
+            // stops growing, and if it still does not fit the space it is drawn smaller
+            // rather than cut off with an ellipsis. At 2.0 it used to read
+            // "POCKET CALCULAT..." beside the menu button.
+            Text(
+                text = "POCKET CALCULATOR",
+                color = palette.inkDim,
+                fontSize = titleSize(maxWidth),
+                fontWeight = FontWeight.Medium,
+                letterSpacing = 0.09.em,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Clip,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
         MenuButton(ink = palette.inkDim, onClick = onOpenMenu, glyph = menuGlyph, tearPhase = menuTear)
     }
 }
+
+/**
+ * The size the title is drawn at.
+ *
+ * It used to be a plain 12 sp, which meant the system text size setting doubled it at
+ * 2.0 and the label was truncated to "POCKET CALCULAT..." beside the menu button.
+ *
+ * Now it grows with the setting up to [TitleFontScaleCap] and no further, and it is
+ * measured into the width it actually has, so a narrow window draws it smaller instead
+ * of cutting it. Converting through dp and back is what applies the cap: the dp value
+ * carries the growth, and toSp divides the real font scale back out.
+ */
+@Composable
+private fun titleSize(maxWidth: Dp): TextUnit {
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    val capped = density.fontScale.coerceAtMost(TitleFontScaleCap)
+    val ceiling = with(density) { (TitleBaseDp * capped).toSp().value }
+    val floor = with(density) { (TitleFloorDp * capped).toSp().value }
+    val widthPx = with(density) { (maxWidth * 0.99f).roundToPx() }
+    return remember(widthPx, ceiling, floor, density) {
+        val style = TextStyle(fontWeight = FontWeight.Medium, letterSpacing = 0.09f.em)
+        fun fits(size: Float): Boolean = !measurer.measure(
+            text = AnnotatedString(Title),
+            style = style.copy(fontSize = size.sp),
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Clip,
+            constraints = Constraints(maxWidth = widthPx)
+        ).didOverflowWidth
+        largestFittingSize(floor, ceiling, ::fits).sp
+    }
+}
+
+private const val Title = "POCKET CALCULATOR"
+
+/** The title's size on a 400 by 800 phone, before the system text size is applied. */
+private val TitleBaseDp = 12.dp
+
+/** How small the title may be drawn before it is better to let it run out of space. */
+private val TitleFloorDp = 8.dp
+
+/** How far the title follows the system text size. Past this it stops growing. */
+private const val TitleFontScaleCap = 1.3f
 
 @Composable
 internal fun DisplayPanel(state: CalcState, metrics: Metrics, modifier: Modifier = Modifier) {
@@ -420,45 +589,198 @@ internal fun DisplayPanel(state: CalcState, metrics: Metrics, modifier: Modifier
         verticalArrangement = Arrangement.Bottom,
         horizontalAlignment = Alignment.End
     ) {
-        Text(
-            text = expression.ifEmpty { " " },
-            color = palette.inkFaint,
-            fontFamily = palette.font,
-            fontSize = metrics.sp(14.4f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.End,
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = metrics.dp(18f))
-        )
-        Text(
-            text = value,
-            color = if (isError) palette.danger else palette.ink,
-            fontFamily = palette.font,
-            fontSize = if (isError) metrics.sp(23.2f) else valueSize(value.length, metrics),
-            fontWeight = if (isError) FontWeight.Normal else FontWeight.Light,
-            letterSpacing = if (isError) 0.em else (-0.02).em,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.End,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = metrics.dp(6f))
-        )
+        // The two lines are sized together, not separately.
+        //
+        // The small line gets a real share of the box, because a pending operation he
+        // cannot read is the same as no pending operation. The number then takes what
+        // is left, and if that would make the number smaller than 1.7 times the line
+        // above it, the line shrinks instead - the number is never the smaller of the
+        // two, at any length.
+        BoxWithConstraints(
+            modifier = Modifier.fillMaxWidth().weight(1f),
+            contentAlignment = Alignment.BottomEnd
+        ) {
+            val sizes = fittedPair(
+                secondary = expression,
+                primary = value,
+                font = palette.font,
+                primaryWeight = if (isError) FontWeight.Normal else FontWeight.Light,
+                primaryTrackingEm = if (isError) 0f else -0.02f,
+                gap = metrics.dp(6f),
+                emptySecondaryHeight = metrics.dp(18f),
+                maxWidth = maxWidth,
+                maxHeight = maxHeight
+            )
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.Bottom,
+                horizontalAlignment = Alignment.End
+            ) {
+                Text(
+                    text = expression.ifEmpty { " " },
+                    color = palette.inkFaint,
+                    fontFamily = palette.font,
+                    fontSize = sizes.secondary,
+                    // Explicit, not inherited: Material's body style carries a little
+                    // letter spacing, and the drawn line would then be wider than the
+                    // one that was measured to fit.
+                    letterSpacing = 0.em,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Clip,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text(
+                    text = value,
+                    color = if (isError) palette.danger else palette.ink,
+                    fontFamily = palette.font,
+                    fontSize = sizes.primary,
+                    fontWeight = if (isError) FontWeight.Normal else FontWeight.Light,
+                    letterSpacing = if (isError) 0.em else (-0.02).em,
+                    maxLines = 1,
+                    softWrap = false,
+                    // Nothing is hidden behind an ellipsis any more: the sizes above are
+                    // the largest the measurement says fit, so this clip never bites.
+                    overflow = TextOverflow.Clip,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = metrics.dp(6f))
+                )
+            }
+        }
     }
 }
 
-/** The big number shrinks as it gets longer, so it never runs off the screen. */
-internal fun valueSize(length: Int, metrics: Metrics): TextUnit = metrics.sp(
-    when {
-        length > 20 -> 30f
-        length > 16 -> 36f
-        length > 12 -> 44f
-        length > 9 -> 54f
-        else -> 66f
+/** The two letter sizes the display draws its two lines at. */
+private data class PairSizes(val primary: TextUnit, val secondary: TextUnit)
+
+/**
+ * The sizes of the number and of the line above it, measured to fit and to stay ordered.
+ *
+ * It used to be two unrelated numbers: the small line at a fixed 14.4 sp, the number at
+ * one of five fixed sizes picked by counting characters. The first was too small to read
+ * and the second cut long numbers off with an ellipsis.
+ *
+ * Both are measured now. The small line is given [SecondaryShare] of the box and takes
+ * the largest size that fits it; the number takes the largest size that fits what is
+ * left, width and height both. Then the two are held in order: if the number came out
+ * less than [MainOverSecondary] times the small line - which happens when a long value
+ * is squeezed by the width - the small line drops to a size that restores the ratio, and
+ * the number gets the freed height back. Three passes are enough; the loop settles
+ * because every pass can only make the small line smaller and the number bigger.
+ *
+ * The empty small line keeps a fixed, modest height instead of taking its share, so a
+ * calculator with nothing pending looks exactly as it did before this change.
+ */
+@Composable
+private fun fittedPair(
+    secondary: String,
+    primary: String,
+    font: FontFamily,
+    primaryWeight: FontWeight,
+    primaryTrackingEm: Float,
+    gap: Dp,
+    emptySecondaryHeight: Dp,
+    maxWidth: Dp,
+    maxHeight: Dp
+): PairSizes {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val widthPx = with(density) { maxWidth.roundToPx() }
+    val heightPx = with(density) { maxHeight.roundToPx() }
+    val gapPx = with(density) { gap.roundToPx() }
+    val emptyPx = with(density) { emptySecondaryHeight.roundToPx() }
+    val pxPerSp = density.density * density.fontScale
+    val hasSecondary = secondary.isNotEmpty()
+    val secondaryText = if (hasSecondary) secondary else " "
+
+    return remember(
+        secondary, primary, font, primaryWeight, primaryTrackingEm,
+        widthPx, heightPx, gapPx, emptyPx, pxPerSp
+    ) {
+        // Measured inside the same width the line will be drawn in, and asked whether it
+        // had to overflow it. Comparing an unconstrained width against the box was not
+        // the same question: the draw is clipped to the box, so a string that measured a
+        // hair too wide was silently cut at the edge instead of being shrunk.
+        fun layoutOf(text: String, size: Float, weight: FontWeight, trackingEm: Float) =
+            measurer.measure(
+                text = AnnotatedString(text),
+                style = TextStyle(
+                    fontFamily = font,
+                    fontWeight = weight,
+                    fontSize = size.sp,
+                    letterSpacing = trackingEm.em
+                ),
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Clip,
+                // A hair narrower than the line is drawn in: the last thing that should
+                // ever happen is a glyph losing its right edge to a rounding difference.
+                constraints = Constraints(maxWidth = (widthPx * 0.99f).toInt())
+            )
+
+        fun lineHeight(text: String, size: Float, weight: FontWeight, trackingEm: Float): Int =
+            layoutOf(text, size, weight, trackingEm).size.height
+
+        fun fit(
+            text: String,
+            weight: FontWeight,
+            trackingEm: Float,
+            height: Int,
+            floorSp: Float
+        ): Float {
+            fun fits(size: Float): Boolean {
+                val layout = layoutOf(text, size, weight, trackingEm)
+                return !layout.didOverflowWidth && layout.size.height <= height
+            }
+            return largestFittingSize(floorSp, height / pxPerSp, ::fits)
+        }
+
+        val secondaryBudget = if (hasSecondary) (heightPx * SecondaryShare).toInt() else emptyPx
+        var secondarySize = fit(secondaryText, FontWeight.Normal, 0f, secondaryBudget, SmallestSecondarySp)
+        var primarySize = fit(
+            primary, primaryWeight, primaryTrackingEm,
+            heightPx - lineHeight(secondaryText, secondarySize, FontWeight.Normal, 0f) - gapPx,
+            SmallestValueSp
+        )
+        repeat(3) {
+            val allowed = primarySize / MainOverSecondary
+            if (secondarySize > allowed) {
+                secondarySize = allowed
+                primarySize = fit(
+                    primary, primaryWeight, primaryTrackingEm,
+                    heightPx - lineHeight(secondaryText, secondarySize, FontWeight.Normal, 0f) - gapPx,
+                    SmallestValueSp
+                )
+            }
+        }
+        PairSizes(primary = primarySize.sp, secondary = secondarySize.sp)
     }
-)
+}
+
+/**
+ * The largest size in [floor]..[ceiling] that [fits] says fits.
+ *
+ * Eight halvings of the range, which lands within about half a point of the answer for
+ * any range a display can ask for - below what the eye or a pixel can tell. Twelve was
+ * finer than anything the screen can show, and every extra step is another text
+ * measurement on the frame that draws it, which is a cost paid on every keypress.
+ * Pulled out of the composable so it can be tested on its own, without a screen: the
+ * search is the part that must not be wrong, because a wrong answer here is the
+ * ellipsis coming back.
+ */
+internal fun largestFittingSize(floor: Float, ceiling: Float, fits: (Float) -> Boolean): Float {
+    if (fits(ceiling)) return ceiling
+    var small = floor
+    var large = ceiling
+    repeat(8) {
+        val mid = (small + large) / 2f
+        if (fits(mid)) small = mid else large = mid
+    }
+    return small
+}
 
 @Composable
 internal fun Keypad(
@@ -499,14 +821,16 @@ internal fun Keypad(
                 KeyStyle.Util,
                 metrics,
                 Modifier.weight(1f),
-                description = "Delete last digit",
-                onClick = { onAction(CalcAction.Backspace) }
+                description = "Delete last digit, hold to clear",
+                onClick = { onAction(CalcAction.Backspace) },
+                // Held, it does what AC does: the screen is empty and he starts again.
+                onLongClick = { onAction(CalcAction.Clear) }
             ) {
                 Icon(
                     imageVector = BackspaceIcon,
                     contentDescription = "Delete last digit",
                     tint = LocalCalcPalette.current.utilInk,
-                    modifier = Modifier.size(metrics.dp(24f))
+                    modifier = Modifier.size(LocalKeySide.current * BackspaceGlyph)
                 )
             }
             Key(
@@ -516,7 +840,7 @@ internal fun Keypad(
                 description = "Equals",
                 onClick = { onAction(CalcAction.Equals) }
             ) {
-                KeyText("=", metrics.sp(24f), FontWeight.Medium, LocalCalcPalette.current.accentInk)
+                KeyText("=", EqualsGlyph, FontWeight.Medium, LocalCalcPalette.current.accentInk)
             }
         }
     }
@@ -542,7 +866,7 @@ internal fun DigitKey(
     onAction: (CalcAction) -> Unit
 ) {
     Key(KeyStyle.Digit, metrics, modifier, description = digit.toString(), onClick = { onAction(CalcAction.Digit(digit)) }) {
-        KeyText(digit.toString(), metrics.sp(22f), FontWeight.Normal, LocalCalcPalette.current.keyInk)
+        KeyText(digit.toString(), DigitGlyph, FontWeight.Normal, LocalCalcPalette.current.keyInk)
     }
 }
 
@@ -556,7 +880,7 @@ internal fun UtilKey(
     onAction: (CalcAction) -> Unit
 ) {
     Key(KeyStyle.Util, metrics, modifier, description = description, onClick = { onAction(action) }) {
-        KeyText(label, metrics.sp(18f), FontWeight.Medium, LocalCalcPalette.current.utilInk)
+        KeyText(label, UtilGlyph, FontWeight.Medium, LocalCalcPalette.current.utilInk)
     }
 }
 
@@ -582,7 +906,7 @@ internal fun OperatorKey(
     ) {
         KeyText(
             symbol,
-            metrics.sp(24f),
+            OperatorGlyph,
             FontWeight.Normal,
             if (isArmed) palette.accentInk else palette.accent
         )
@@ -590,7 +914,11 @@ internal fun OperatorKey(
 }
 
 @Composable
-internal fun KeyText(text: String, size: TextUnit, weight: FontWeight, color: Color) {
+internal fun KeyText(text: String, fraction: Float, weight: FontWeight, color: Color) {
+    val density = LocalDensity.current
+    // toSp, not sp: the key's side is a length on the screen, and this turns it into
+    // the letter size that fills that length, whatever the phone's font scale is.
+    val size = with(density) { (LocalKeySide.current * fraction).toSp() }
     Text(
         text = text,
         fontSize = size,
@@ -604,6 +932,22 @@ internal fun KeyText(text: String, size: TextUnit, weight: FontWeight, color: Co
 internal enum class KeyStyle { Digit, Util, Op, Equals }
 
 /**
+ * How much of a key's short side each kind of glyph takes.
+ *
+ * Measured from the drawings, not from taste: a digit at 0.44 of the short side sits
+ * inside its key with the same margin on every side that the web version has, and the
+ * operator symbols are a shade larger because they carry less ink. A utility label
+ * like "+/−" is three characters and has to stay narrower than the key, which is why
+ * it takes the smallest share. The backspace drawing is a glyph like the rest, so it
+ * is sized the same way rather than in dp.
+ */
+private const val DigitGlyph = 0.44f
+private const val OperatorGlyph = 0.46f
+private const val UtilGlyph = 0.34f
+private const val EqualsGlyph = 0.50f
+private const val BackspaceGlyph = 0.40f
+
+/**
  * One key. The shape, colours and press animation are the same for all of them;
  * the style decides the colours and the caller decides what goes inside.
  *
@@ -611,6 +955,7 @@ internal enum class KeyStyle { Digit, Util, Op, Equals }
  * so the pad stretches to fill whatever space the device has.
  */
 @Composable
+@OptIn(ExperimentalFoundationApi::class)
 internal fun Key(
     style: KeyStyle,
     metrics: Metrics,
@@ -619,6 +964,14 @@ internal fun Key(
     description: String? = null,
     clickSound: Boolean = true,
     onClick: () -> Unit,
+    /**
+     * A second thing the key can do if it is held.
+     *
+     * Held means held: [combinedClickable] reports the long press and swallows the tap,
+     * so a held delete key does not also delete one character underneath the long
+     * press. Null for every key that has only one job, which is all of them but delete.
+     */
+    onLongClick: (() -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
     val palette = LocalCalcPalette.current
@@ -660,7 +1013,7 @@ internal fun Key(
         palette.displayEdge
     }
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxHeight()
             .graphicsLayer {
@@ -674,15 +1027,29 @@ internal fun Key(
             }
             .border(1.dp, edge, shape)
             .then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier)
-            .clickable(
-                enabled = LocalPageInputEnabled.current,
-                interactionSource = interaction,
-                indication = null,
-                onClick = onClick
+            .then(
+                if (onLongClick != null) {
+                    Modifier.combinedClickable(
+                        enabled = LocalPageInputEnabled.current,
+                        interactionSource = interaction,
+                        indication = null,
+                        onLongClick = onLongClick,
+                        onClick = onClick
+                    )
+                } else {
+                    Modifier.clickable(
+                        enabled = LocalPageInputEnabled.current,
+                        interactionSource = interaction,
+                        indication = null,
+                        onClick = onClick
+                    )
+                }
             ),
         contentAlignment = Alignment.Center
     ) {
-        content()
+        CompositionLocalProvider(LocalKeySide provides minOf(maxWidth, maxHeight)) {
+            content()
+        }
     }
 }
 
@@ -720,14 +1087,16 @@ private fun RailsLayout(
                 KeyStyle.Util,
                 metrics,
                 Modifier.fillMaxWidth().weight(1f),
-                description = "Delete last digit",
-                onClick = { onAction(CalcAction.Backspace) }
+                description = "Delete last digit, hold to clear",
+                onClick = { onAction(CalcAction.Backspace) },
+                // Held, it does what AC does, in the rail as well as the pad.
+                onLongClick = { onAction(CalcAction.Clear) }
             ) {
                 Icon(
                     imageVector = BackspaceIcon,
                     contentDescription = "Delete last digit",
                     tint = palette.utilInk,
-                    modifier = Modifier.size(metrics.dp(24f))
+                    modifier = Modifier.size(LocalKeySide.current * BackspaceGlyph)
                 )
             }
             MenuKey(metrics, Modifier.fillMaxWidth().weight(1f), palette, onOpenMenu)
@@ -792,7 +1161,7 @@ private fun RailsLayout(
                 description = "Equals",
                 onClick = { onAction(CalcAction.Equals) }
             ) {
-                KeyText("=", metrics.sp(24f), FontWeight.Medium, palette.accentInk)
+                KeyText("=", EqualsGlyph, FontWeight.Medium, palette.accentInk)
             }
         }
     }
@@ -835,6 +1204,10 @@ private fun MenuKey(metrics: Metrics, modifier: Modifier, palette: CalcPalette, 
         clickSound = false,
         onClick = onOpenMenu
     ) {
+        // Both parts are a share of the key they sit in, like every other glyph, so the
+        // column cannot grow out of a short key: at fontScale 2.0 the word used to be
+        // pushed through the bottom edge of the rail's last key.
+        val side = LocalKeySide.current
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
@@ -842,13 +1215,19 @@ private fun MenuKey(metrics: Metrics, modifier: Modifier, palette: CalcPalette, 
             MenuButton(
                 ink = palette.utilInk,
                 onClick = onOpenMenu,
-                modifier = Modifier.size(metrics.dp(26f))
+                modifier = Modifier.size(side * 0.42f)
             )
-            Spacer(Modifier.height(metrics.dp(5f)))
+            Spacer(Modifier.height(side * 0.06f))
             Text(
                 text = "MENU",
                 color = palette.inkDim,
-                fontSize = metrics.sp(8.5f),
+                // dp, not sp: this label lives inside a key whose height is fixed, and
+                // at 2.0 the word grew out of the bottom of it. The line height has to be
+                // said out loud too - left to the text style it is in sp and doubles with
+                // the setting, which pushes the word out of the key even when the glyphs
+                // themselves have stopped growing.
+                fontSize = with(LocalDensity.current) { (side * 0.14f).toSp() },
+                lineHeight = with(LocalDensity.current) { (side * 0.14f).toSp() },
                 fontWeight = FontWeight.Medium,
                 letterSpacing = 0.1.em,
                 maxLines = 1

@@ -1,5 +1,6 @@
 package com.nastybaster.pocketcalc
 
+import android.annotation.SuppressLint
 import android.app.ActivityManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -77,12 +78,15 @@ class MainActivity : ComponentActivity() {
     /** Whether the status bar is hidden. On by default: he wants the whole screen. */
     private val fullScreen = mutableStateOf(true)
 
+    private val enterKey = EnterKey()
+
     private lateinit var themeStore: ThemeStore
     private lateinit var soundStore: SoundStore
     private lateinit var fullScreenStore: FullScreenStore
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        restoreCalc(savedInstanceState?.getStringArray(SAVED_CALC))?.let { state.value = it }
 
         // Draw behind the status bar and the navigation bar, so the calculator
         // really is the whole screen. CalcScreen pads its own content clear of them.
@@ -101,6 +105,11 @@ class MainActivity : ComponentActivity() {
         fullScreenStore = FullScreenStore(this)
         fullScreen.value = fullScreenStore.load()
         applyFullScreen(fullScreen.value)
+        // The switcher entry, drawn before the first frame as it always was.
+        //
+        // 8.22 moved this one frame later to take it off the launch path, and the app
+        // then stopped opening: it froze on the launch mark. Back where it was, because
+        // a millisecond of launch is not worth a phone that does not start.
         applyTaskDescription(theme.value)
 
         // Decided here, before anything is drawn: the launch animation plays on
@@ -119,6 +128,7 @@ class MainActivity : ComponentActivity() {
             // own paper otherwise. The window colour behind Compose is set too, so
             // there is no flash of the wrong colour while the app starts.
             LaunchedEffect(fullScreen.value) { applyFullScreen(fullScreen.value) }
+
 
             LaunchedEffect(current, menuOpen.value) {
                 val controller = WindowCompat.getInsetsController(window, view)
@@ -252,6 +262,32 @@ class MainActivity : ComponentActivity() {
         LauncherIcon.apply(this, theme.value)
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putStringArray(SAVED_CALC, state.value.save())
+    }
+
+    /**
+     * Enter is taken here, before the focused button can have it. See [EnterKey].
+     * Both halves of the press are taken, because a button fires on the way up.
+     */
+    // Overriding this is allowed; lint reads the AndroidX super call as a library internal.
+    @SuppressLint("RestrictedApi")
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val isEnter = event.keyCode == KeyEvent.KEYCODE_ENTER ||
+            event.keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER
+        val equals = if (isEnter || event.action == KeyEvent.ACTION_DOWN) {
+            enterKey.isEquals(event.keyCode)
+        } else {
+            false
+        }
+        if (!equals || menuOpen.value) return super.dispatchKeyEvent(event)
+        if (event.action == KeyEvent.ACTION_DOWN) {
+            state.value = state.value.reduce(CalcAction.Equals)
+        }
+        return true
+    }
+
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         val action = actionFor(event) ?: return super.onKeyDown(keyCode, event)
         state.value = state.value.reduce(action)
@@ -277,6 +313,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private companion object {
+        /** Where the calculator is kept in the saved instance state. */
+        const val SAVED_CALC = "calc"
+
         /** Side of the bitmap handed to the task description, in pixels. */
         const val TASK_ICON_PX = 256
     }

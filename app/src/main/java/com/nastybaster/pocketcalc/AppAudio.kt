@@ -15,8 +15,20 @@ import android.media.AudioManager
  */
 internal object AppAudio {
 
+    /**
+     * The AudioManager, looked up once.
+     *
+     * This is read on every key press, in the same breath as the click it guards, so
+     * the service lookup is not worth repeating - only the ringer mode itself has to
+     * be read fresh, because it can change between one press and the next.
+     */
+    @Volatile
+    private var audio: AudioManager? = null
+
     fun isAudible(context: Context): Boolean {
-        val audio = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return true
-        return audio.ringerMode != AudioManager.RINGER_MODE_SILENT
+        val manager = audio ?: (context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager)
+            ?.also { audio = it }
+            ?: return true
+        return manager.ringerMode != AudioManager.RINGER_MODE_SILENT
     }
 }

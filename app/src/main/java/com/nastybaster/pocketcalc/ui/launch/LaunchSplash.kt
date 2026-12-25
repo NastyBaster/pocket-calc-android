@@ -165,7 +165,16 @@ fun fadeAlpha(tMs: Int): Float {
 
 private const val FADE_MS = 90f
 
-/** How long the launch will wait for the sound before starting without it. */
+/**
+ * How long the launch will wait for the sound before starting without it.
+ *
+ * Left where it was. It looks like a launch cost and it is not one: the trampoline asks
+ * for the decode before the splash, so on a normal cold start the clip is already there
+ * and the wait returns at once. Shortening the ceiling would only change the case where
+ * the decode is slow - the one case where the sound would then be missing, on a cold
+ * first launch. The launch sound is a feature he chose, and a missing one is noticed
+ * long before a hundred milliseconds of splash is.
+ */
 private const val LOAD_TIMEOUT_MS = 400L
 
 /**

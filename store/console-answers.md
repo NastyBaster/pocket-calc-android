@@ -43,12 +43,13 @@ to delete.
 - Is all of the user data encrypted in transit? Not applicable: no data leaves
   the device.
 - Do you provide a way for users to request that their data is deleted? Not
-  applicable: nothing is stored on a server, and the only thing stored on the
-  phone (the chosen theme) disappears when the app is uninstalled.
+  applicable: nothing is stored on a server. The phone keeps three settings
+  (theme, sound mode, full screen), which Android's own backup may restore after
+  a reinstall.
 - Evidence: the merged manifest has no `android.permission.INTERNET`, so the app
   cannot open a network connection at all. The release dependency list has no
-  analytics, crash-reporting or advertising library. The app writes one value to
-  its own private storage (`ThemeStore`), which Play does not count as collection
+  analytics, crash-reporting or advertising library. The app writes three values
+  to its own private storage (`ThemeStore`, `SoundStore`, `FullScreenStore`), which Play does not count as collection
   because it never leaves the device.
 
 One honest detail for the record: the built manifest does declare
@@ -61,10 +62,10 @@ never shown to the user. It does not change any answer above.
 
 - **App category**: Tools
 - **Contact email**: rsn007@gmail.com (public on the listing)
-- **Version**: versionName 8.21, versionCode 29
-- **Signing**: not done yet. The app needs a new upload key with Play App Signing;
-  the old sideloading key must not be used. Until that key exists the `.aab`
-  builds but is signed with the old key and must not be uploaded.
+- **Version**: versionName 8.38, versionCode 46
+- **Signing**: the bundle has to be signed with the upload key, and the old
+  sideloading key must not be used. `store/upload-key.md` has the steps. A build
+  without `keystore.properties` comes out unsigned, and Play refuses it.
 - **16 KB page size**: the app does carry native code, but not of its own: Compose
   ships `libandroidx.graphics.path.so` for four ABIs (arm64-v8a, armeabi-v7a,
   x86, x86_64). The requirement therefore applies, and it is met: `zipalign -c -P

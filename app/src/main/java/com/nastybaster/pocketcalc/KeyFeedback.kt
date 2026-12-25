@@ -1,12 +1,17 @@
 package com.nastybaster.pocketcalc
 
 import android.content.Context
+import android.content.pm.ApplicationInfo
+import android.util.Log
 import android.os.Build
+import android.provider.Settings
 import android.view.HapticFeedbackConstants
+import android.view.SoundEffectConstants
 import android.view.View
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import androidx.annotation.RequiresApi
 
 /**
  * What a key does when it is pressed, given the mode the user picked.
@@ -56,18 +61,99 @@ object KeyFeedback {
      */
     private const val LAUNCH_MS = 30L
 
+    /**
+     * A key, in one place: the hand first, the ear immediately after.
+     *
+     * The order used to be the other way round, and it did not matter either way: the
+     * gap Anton felt was not the order of the two calls, it was the media path's
+     * output latency behind the click. Both calls return in well under a millisecond;
+     * the sound then spent tens of milliseconds reaching the speaker while the motor
+     * was already moving.
+     *
+     * The click is now on the platform's UI-sound path (see KeySound), which is the
+     * low-latency one, so the two land together. The haptic is asked for first so that
+     * the motor's spin-up overlaps the audio being mixed rather than following it.
+     */
     fun press(view: View, context: Context, mode: SoundMode) {
+        val started = System.nanoTime()
+        var route: ClickRoute? = null
         when (effective(mode, context)) {
             // Sound is Vibrate plus audio: the finger feels the key and the ear
             // hears it. Silence is the only mode with no feedback at all.
             SoundMode.SOUND -> {
-                KeySound.play(context)
                 haptic(view, context, KEY_MS)
+                route = click(view, context)
             }
             SoundMode.VIBRO -> haptic(view, context, KEY_MS)
             SoundMode.SILENCE -> Unit
         }
+        // Debug builds only: how long the two calls themselves took, and which road the
+        // click took, so the next report about a silent key carries a log line instead of
+        // an ear. Nothing is shown on screen, and a release build does not compile it.
+        if (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) {
+            Log.d(
+                "KeyFeedback",
+                "press dispatched in ${(System.nanoTime() - started) / 1000} us, " +
+                    "click ${route?.name ?: "none"} (system sound effects " +
+                    "${if (soundEffectsEnabled(context)) "on" else "off"}, view " +
+                    "${if (view.isSoundEffectsEnabled) "on" else "off"}, clip " +
+                    "${if (KeySound.isReady()) "ready" else "loading"})"
+            )
+        }
     }
+
+    /**
+     * The click, on the platform's own key-click path.
+     *
+     * This is what the system keyboard does: the view asks the platform for
+     * SoundEffectConstants.CLICK and the system plays it from a track it already has
+     * open. It is the shortest route a key sound can take through this app, and it is
+     * the one that has been tuned by the vendor for its own dialer and keyboard.
+     *
+     * The SoundPool it replaces was preloaded and cheap to call, but every click still
+     * crossed into the media audio stack and waited there, which is why the hand felt
+     * the key before the ear heard it.
+     *
+     * Silence is honoured before this is reached - [press] reads the mode first - so
+     * this never makes a sound the user turned off. The trade, and it is real: the
+     * click now also follows the phone's own touch-sound setting and the system's
+     * effect volume, because that is the track it plays on. A phone with touch sounds
+     * switched off system-wide will not click even in Sound mode.
+     */
+    private fun click(view: View, context: Context): ClickRoute? {
+        if (!AppAudio.isAudible(context)) return null
+        val route = clickRoute(
+            soundEffectsEnabled = soundEffectsEnabled(context),
+            // The view has a switch of its own, and it can be off while the system
+            // setting reads on: then playSoundEffect does nothing at all.
+            viewSoundEffectsEnabled = view.isSoundEffectsEnabled,
+            // A press that lands before the clip is decoded takes the platform road
+            // instead of going silent while the pool finishes loading.
+            clipReady = KeySound.isReady()
+        )
+        when (route) {
+            ClickRoute.PLATFORM -> view.playSoundEffect(SoundEffectConstants.CLICK)
+            ClickRoute.APP_CLIP -> KeySound.play(context)
+        }
+        return route
+    }
+
+    /**
+     * Whether the platform will actually play a sound effect on this phone.
+     *
+     * This is the setting that made a key silent while the splash and the vibration
+     * still worked: playSoundEffect hands the click to the platform's touch-sound
+     * track, and the platform plays nothing on that track when sound effects are
+     * switched off. Read fresh on every press, because it can be changed while the
+     * app is open. Missing or unreadable means "on", which is the platform default.
+     */
+    private fun soundEffectsEnabled(context: Context): Boolean = runCatching {
+        Settings.System.getInt(
+            context.contentResolver,
+            Settings.System.SOUND_EFFECTS_ENABLED,
+            1
+        ) == 1
+    }.getOrDefault(true)
 
     /**
      * One pulse for the launch.
@@ -193,6 +279,7 @@ object KeyFeedback {
      * standstill; the durations are all non-zero, so on a device that ignores
      * amplitudes the whole thing is simply one continuous pulse.
      */
+    @RequiresApi(Build.VERSION_CODES.O)
     private fun ramped(millis: Long): VibrationEffect {
         val step = (millis / 5).coerceAtLeast(1L)
         return VibrationEffect.createWaveform(
@@ -215,7 +302,7 @@ object KeyFeedback {
         val device = "${Build.MANUFACTURER} ${Build.MODEL}, API ${Build.VERSION.SDK_INT}"
         val vibrator = vibrator(context) ?: return "No vibrator service. $device"
         val amplitude = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && vibrator.hasAmplitudeControl()
-        val id = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        val id = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             runCatching { vibrator.id }.getOrDefault(-1)
         } else {
             -1

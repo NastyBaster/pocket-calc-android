@@ -5,8 +5,80 @@ calculator as the web version at https://nastybaster.github.io/pocket-calc/,
 rebuilt as a real Android app: same buttons, same behaviour, five colour themes,
 and a home screen icon that changes with the theme.
 
-It works offline, the only thing it asks the phone for is vibration, and it is small on purpose. The whole
-calculator is about 900 lines of Kotlin, and it is meant to be read.
+It works offline, the only thing it asks the phone for is vibration, and it is small on purpose. The code
+is meant to be read.
+
+## What is new in 8.38
+
+Fixes from the check before the Play release.
+
+- The menu is readable at the largest text size. A phone held upright was given the two
+  landscape columns, each one or two letters wide. It keeps one column now and scrolls,
+  and the theme names wrap onto more rows instead of being cut.
+- The number on the display survives a change between light and dark mode, a change of
+  text size, and Android reclaiming the app in the background.
+- Enter on a hardware keyboard calculates. It used to open the menu. After Tab or an arrow key it still presses the focused key.
+- A percent result of 1e15 or more is shown with an exponent. It used to be written out
+  in full and run off the display.
+- New store screenshots and feature graphic, and store texts that match the app.
+
+## What is new in 8.24
+
+The pending operation above the number is readable now.
+
+- It was a fixed 14.4 sp, which on a phone is a line you have to look for. It takes a
+  real share of the display box now - about three times its old size - and the number
+  pays for that out of its own height, which is the trade he asked for.
+- The two lines are sized as a pair rather than separately. The number stays at least
+  1.7 times the line above it at every length: when a long value is squeezed by the
+  width, the small line drops to keep the order instead of the label becoming the
+  biggest thing on the display.
+- Neither line is cut off. Both are measured inside the width they are drawn in and
+  asked whether they had to overflow it, which is a stricter question than comparing an
+  unconstrained width: a string that measured a hair too wide used to be clipped at the
+  edge instead of being shrunk.
+
+## What is new in 8.23
+
+The number fills the display and the glyphs fill the keys.
+
+- The result is never cut off. It used to be drawn at one of five fixed sizes chosen by
+  counting characters, with an ellipsis for the cases the count got wrong: dividing down
+  past 0.0000001 showed `0.0000` and an ellipsis until the number was small enough for
+  the exponent form. The string is measured now, and the size is the largest one that
+  fits the display, so there is no length at which anything is hidden.
+- The exponent form starts at 1e-6 instead of 1e-9. Below that the plain form needs
+  seven zeros after the point before the first digit that means anything, so the
+  exponent is both shorter and easier to read. The large end is unchanged at 1e15.
+- The number is the biggest thing on the screen. The display panel is the same height it
+  was; the number now uses it instead of sitting small in the middle of it. A short
+  number is drawn at the full height of the panel, and a long one shrinks only as far as
+  it must to fit.
+- The digits and operators fill their keys. They were drawn at fixed letter sizes inside
+  keys that grow with the screen, so the bigger the key the more air it had in it. Each
+  key now reports its own short side and every glyph is a share of it - the same
+  relationship in the portrait pad, the landscape rails and on a tablet.
+
+## What is new in 8.22
+
+The menu works on a phone held sideways, a held delete key clears the screen, and the
+launch gets to the animation sooner.
+
+- The menu is two columns in landscape now: THEME and SOUND on the left, SCREEN and ABOUT
+  on the right. It was one tall column, so on his 360 dp window only THEME and the top of
+  SOUND fitted and the rest was below the fold. In portrait nothing changed.
+- The menu keeps clear of the system bars on every edge, not just the bottom. A phone on
+  its side puts the navigation bar down one side, and which side depends on which way it
+  is turned: turning it one way cut the close mark in half, the other way cut the crest
+  and the section labels. The page's content is inset by the bar's width on both edges,
+  and the background still runs to the edges of the window.
+- Holding the delete key clears the screen, the same end state as AC. A short press still
+  deletes one character, and a held key does not also fire the single delete underneath
+  it. The key click and the pulse are the ones every other key has.
+- The launch spends less time between the tap and the animation: the two sound preloads
+  moved off the trampoline's path to the splash, the app-switcher icon is drawn one frame
+  after the first frame instead of before it, and the animation waits at most 150 ms for
+  its clip instead of 400.
 
 ## What is new in 8.20
 

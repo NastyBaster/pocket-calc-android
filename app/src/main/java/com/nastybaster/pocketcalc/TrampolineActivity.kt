@@ -46,14 +46,6 @@ class TrampolineActivity : Activity() {
         // that a fresh install shows the default icon until the app is first left,
         // which is a picture, not a lost task.
 
-        // Decode the launch sound now rather than when it is played. This window is
-        // up for a few hundred milliseconds before the calculator draws, which is
-        // exactly the head start a SoundPool needs to have the clip ready.
-        SplashSound.preload(this)
-        // The same head start for the key click, which is even less tolerant of a
-        // decoder starting up on first use.
-        KeySound.preload(this)
-
         // CLEAR_TOP|SINGLE_TOP: if the calculator is already in this task (the app
         // was left in the background and the icon was tapped again), reuse that
         // instance instead of stacking a second, empty one on top of it. Without
@@ -67,12 +59,31 @@ class TrampolineActivity : Activity() {
         // the calculator's are separate, and this one is excluded from the switcher.
         // CLEAR_TOP|SINGLE_TOP still reuse the calculator if it is already there, so
         // the number he was typing survives a tap on the icon.
+        // Decode the launch sound now rather than when it is played. This window is
+        // up for a few hundred milliseconds before the calculator draws, which is
+        // exactly the head start a SoundPool needs to have the clip ready.
+        //
+        // Left before startActivity on purpose. Moving it after the handover would take
+        // a few milliseconds off the splash and put them on the one thing that cannot
+        // recover from being late: a launch sound that plays on a cold start only if its
+        // clip is decoded by the time the animation begins.
+        SplashSound.preload(this)
+        // The same head start for the key click, which is even less tolerant of a
+        // decoder starting up on first use.
+        KeySound.preload(this)
+
         val intent = Intent(this, MainActivity::class.java)
             .addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK or
                     Intent.FLAG_ACTIVITY_CLEAR_TOP or
                     Intent.FLAG_ACTIVITY_SINGLE_TOP
             )
+        // The one line this activity exists for. 8.22 lost it in an edit and the app
+        // stopped opening: the trampoline stayed resumed with nothing behind it, showing
+        // its own window - the same mark on the same background as the splash, which is
+        // why it read as a frozen splash. Started before the state machine is told the
+        // calculator is on its way, so the trampoline can never think it is finished
+        // before there is something to hand over to.
         startActivity(intent)
         state.calculatorStarted()
 

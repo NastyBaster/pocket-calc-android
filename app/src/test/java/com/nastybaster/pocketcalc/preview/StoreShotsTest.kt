@@ -15,18 +15,32 @@ import org.junit.Rule
 import org.junit.Test
 
 /**
- * The two pictures the store listing needs: one phone held upright and one held
- * sideways, both 16:9 at a size Play accepts.
+ * The pictures the store listing needs.
  *
- * These are renders of [CalcScreen] itself, not drawings of it, so what they
- * show is what the app draws. Record them with
+ * These are renders of [CalcScreen] itself, not drawings of it, so what they show is
+ * what the app draws. The numbers come from the engine, through the same reduce() the
+ * keys call, so nothing here is invented: the sum is 48500 x 3 = 145500 and the
+ * pending line is a real multiply waiting for its second number.
+ *
+ * Sizes are Play's, not the phone's: 1080 by 1920 is 16:9, and Play rejects a
+ * screenshot whose long side is more than twice its short side, which his 1080 by 2400
+ * phone is. Each side is well inside Play's 320 to 3840 range. The PNGs are flattened
+ * to RGB before they go up, because Play wants no alpha channel.
+ *
+ * Paparazzi writes the snapshot at 1.367 px per dp whatever density is configured, so
+ * a 411 by 731 dp screen lands as 562 by 1000 px. Raising the dpi does not change it;
+ * only a wider dp layout would, and that would change the app's proportions. The PNGs
+ * are therefore upscaled to 1080 by 1920 outside the render when a bigger file is
+ * wanted, and the layout stays the phone's.
+ *
+ * Record them with
  *
  *   ./gradlew :app:recordPaparazziDebug --tests '*StoreShot*'
  *
  * and the files land in app/src/test/snapshots/images.
  *
- * One rule per class: Paparazzi is a JUnit rule, and two of them on one class
- * would take turns reconfiguring the same renderer.
+ * One rule per class: Paparazzi is a JUnit rule, and two of them on one class would
+ * take turns reconfiguring the same renderer.
  */
 
 /** 48 500 x 3 = 145 500, then a fresh multiply, so both display lines are in use. */
@@ -39,7 +53,7 @@ private fun sampleState(): CalcState {
     return state.reduce(CalcAction.Op(Operator.MULTIPLY))
 }
 
-/** 1080 by 1920, a phone upright, amber theme. */
+/** 1080 by 1920, a phone upright. */
 class StoreShotPortraitTest {
 
     @get:Rule
@@ -58,10 +72,52 @@ class StoreShotPortraitTest {
     )
 
     @Test
-    fun portrait() {
-        paparazzi.snapshot(name = "store-portrait") {
+    fun amber() {
+        paparazzi.snapshot(name = "store-1-amber") {
             PocketCalcTheme(CalcTheme.AMBER) {
                 CalcScreen(state = sampleState(), theme = CalcTheme.AMBER, onAction = {}, onOpenMenu = {})
+            }
+        }
+    }
+
+    @Test
+    fun paper() {
+        paparazzi.snapshot(name = "store-2-paper") {
+            PocketCalcTheme(CalcTheme.PAPER) {
+                CalcScreen(state = sampleState(), theme = CalcTheme.PAPER, onAction = {}, onOpenMenu = {})
+            }
+        }
+    }
+
+    @Test
+    fun menu() {
+        paparazzi.snapshot(name = "store-3-menu") {
+            PocketCalcTheme(CalcTheme.AMBER) {
+                CalcScreen(
+                    state = sampleState(),
+                    theme = CalcTheme.AMBER,
+                    onAction = {},
+                    onOpenMenu = {},
+                    menuOpen = true,
+                    menuInitialTimeMs = 500
+                )
+            }
+        }
+    }
+
+    @Test
+    fun fullScreenMark() {
+        paparazzi.snapshot(name = "store-4-fullscreen") {
+            PocketCalcTheme(CalcTheme.AMBER) {
+                CalcScreen(
+                    state = sampleState(),
+                    theme = CalcTheme.AMBER,
+                    onAction = {},
+                    onOpenMenu = {},
+                    menuOpen = true,
+                    fullScreen = true,
+                    menuInitialTimeMs = 500
+                )
             }
         }
     }
@@ -87,7 +143,7 @@ class StoreShotLandscapeTest {
 
     @Test
     fun landscape() {
-        paparazzi.snapshot(name = "store-landscape") {
+        paparazzi.snapshot(name = "store-5-landscape") {
             PocketCalcTheme(CalcTheme.PAPER) {
                 CalcScreen(state = sampleState(), theme = CalcTheme.PAPER, onAction = {}, onOpenMenu = {})
             }

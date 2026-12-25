@@ -58,11 +58,28 @@ data class CalcState(
     val settled: Boolean = false,
     val fresh: Boolean = false,
     val error: String? = null,
-    val current: Double = 0.0
+    val current: Double = 0.0,
+    /**
+     * True when [entry] was written by the engine (a percent result), not by a finger.
+     *
+     * The display reformats a computed value - a tiny one has to show as 1e-9 rather
+     * than a run of zeros - and must never touch a string the user is typing: the
+     * digits they pressed stay exactly as pressed until the calculation is finished.
+     */
+    val computed: Boolean = false
 )
 
 /** How many digits a single number may have. */
 private const val MAX_DIGITS = 15
+
+/**
+ * How many significant digits a computed result keeps.
+ *
+ * Fifteen is what a double holds exactly, so nothing a user can enter is lost by a
+ * calculation on it, and it is still short enough to cut the sixteen and seventeen
+ * digit binary tails that a sum like 0.1 + 0.2 leaves behind.
+ */
+private const val SIGNIFICANT_DIGITS = 15
 
 /** Apply one action and return the next state. */
 fun CalcState.reduce(action: CalcAction): CalcState = when (action) {
@@ -94,7 +111,7 @@ private fun CalcState.digit(d: Char): CalcState {
         "-0" -> "-$d"
         else -> entry + d
     }
-    return s.copy(entry = next)
+    return s.copy(entry = next, computed = false)
 }
 
 private fun CalcState.decimal(): CalcState {
@@ -104,7 +121,7 @@ private fun CalcState.decimal(): CalcState {
 
     val entry = s.entry ?: "0"
     if (entry.contains(".")) return s
-    return s.copy(entry = "$entry.")
+    return s.copy(entry = "$entry.", computed = false)
 }
 
 // ---------------------------------------------------------------- operators
@@ -123,7 +140,8 @@ private fun CalcState.chooseOperator(op: Operator): CalcState {
     if (this.op != null && entry != null && acc != null) {
         // Two operands and an operator: work out the running total first,
         // the way a real calculator does when you press 2 + 3 + ...
-        val next = commit(acc, value, this.op) ?: return failed(this.op)
+        val outcome = commit(acc, value, this.op)
+        val next = outcome.value ?: return failed(this.op, outcome.tooSmall)
         acc = next
         runningTotal = next
     } else {
@@ -149,7 +167,8 @@ private fun CalcState.equals(): CalcState {
 
     if (op != null && acc != null) {
         val value = currentValue()
-        val result = commit(acc, value, op) ?: return failed(op)
+        val outcome = commit(acc, value, op)
+        val result = outcome.value ?: return failed(op, outcome.tooSmall)
         return copy(
             lastOp = op,
             lastOperand = value,
@@ -165,7 +184,8 @@ private fun CalcState.equals(): CalcState {
     val last = lastOp
     if (last != null) {
         val base = if (entry != null) currentValue() else current
-        val again = commit(base, lastOperand ?: 0.0, last) ?: return failed(last)
+        val outcome = commit(base, lastOperand ?: 0.0, last)
+        val again = outcome.value ?: return failed(last, outcome.tooSmall)
         return copy(current = again, entry = null, settled = true)
     }
 
@@ -182,12 +202,27 @@ private fun CalcState.percent(): CalcState {
     val value = currentValue()
     val pending = acc != null && op != null
     val share = pending && (op == Operator.ADD || op == Operator.SUBTRACT)
-    val result = roundToDigits(if (share) (acc ?: 0.0) * value / 100.0 else value / 100.0)
-
-    if (!result.isFinite()) return failed(null)
+    // Divide before multiplying: (acc * value) can overflow to Infinity for two
+    // perfectly finite numbers, and the old order handed that Infinity straight to
+    // BigDecimal, which throws NumberFormatException rather than returning a number.
+    // The finite check comes before the rounding for the same reason.
+    val raw = if (share) (acc ?: 0.0) / 100.0 * value else value / 100.0
+    if (!raw.isFinite()) return failed(op)
+    // A nonzero number over a hundred can underflow to zero at the bottom of the
+    // double range. Saying "0" there is a lie, so it says the answer is too small.
+    if (raw == 0.0 && value != 0.0) return failedSmall()
+    val result = roundToDigits(raw)
+    if (!result.isFinite()) return failed(op)
+    if (result == 0.0 && value != 0.0) return failedSmall()
 
     return if (pending) {
-        copy(current = result, entry = numberToEntry(result), settled = false, fresh = true)
+        copy(
+            current = result,
+            entry = numberToEntry(result),
+            settled = false,
+            fresh = true,
+            computed = true
+        )
     } else {
         copy(current = result, entry = null, settled = true, fresh = false)
     }
@@ -197,6 +232,7 @@ private fun CalcState.toggleSign(): CalcState {
     val s = if (error != null) CalcState() else this
     val e = s.entry
     return if (e != null) {
+        // Still the engine's number after a sign change, so [computed] stays as it was.
         s.copy(entry = if (e.startsWith("-")) e.substring(1) else "-$e")
     } else {
         s.copy(current = roundToDigits(s.current * -1.0))
@@ -208,34 +244,64 @@ private fun CalcState.backspace(): CalcState {
     if (settled) return copy(entry = null, settled = false, current = 0.0)
 
     val e = entry ?: return this
+    // Shown as an exponent, so there is no last digit on screen to take off.
+    if (computed && needsExponent(currentValue())) {
+        return copy(entry = "0", fresh = false, computed = false)
+    }
     val cut = e.dropLast(1)
-    return copy(entry = if (cut.isEmpty() || cut == "-") null else cut)
+    return copy(entry = if (cut.isEmpty() || cut == "-") null else cut, computed = false)
 }
 
 // ---------------------------------------------------------------- maths
 
-/** Returns null when the result cannot be shown. */
-private fun commit(a: Double, b: Double, op: Operator): Double? {
+/**
+ * The outcome of one operation, so a failure can say which failure it was.
+ *
+ * [value] is null when the result cannot be shown at all; [tooSmall] then says
+ * whether it vanished below zero (an underflow) rather than running off the top.
+ */
+private class Outcome(val value: Double?, val tooSmall: Boolean = false)
+
+private fun commit(a: Double, b: Double, op: Operator): Outcome {
     val result = when (op) {
         Operator.ADD -> a + b
         Operator.SUBTRACT -> a - b
         Operator.MULTIPLY -> a * b
         Operator.DIVIDE -> if (b == 0.0) Double.NaN else a / b
     }
-    if (!result.isFinite()) return null
-    return roundToDigits(result)
+    if (!result.isFinite()) return Outcome(null)
+    val rounded = roundToDigits(result)
+    // Both operands real and the answer zero: the true value is smaller than a double
+    // can hold. That is an underflow, not a zero. Addition and subtraction are exempt
+    // because there a zero answer is real (5 - 5).
+    val vanished = rounded == 0.0 && a != 0.0 && b != 0.0 &&
+        (op == Operator.MULTIPLY || op == Operator.DIVIDE)
+    return if (vanished) Outcome(null, tooSmall = true) else Outcome(rounded)
 }
 
-private fun failed(op: Operator?): CalcState = CalcState(
-    error = if (op == Operator.DIVIDE) "Can\u2019t divide by zero" else "Result is too large"
+private fun failed(op: Operator?, tooSmall: Boolean = false): CalcState = CalcState(
+    error = when {
+        tooSmall -> "Result is too small"
+        op == Operator.DIVIDE -> "Can\u2019t divide by zero"
+        else -> "Result is too large"
+    }
 )
+
+private fun failedSmall(): CalcState = CalcState(error = "Result is too small")
 
 /**
  * Round away the tiny errors binary floating point leaves behind:
  * 0.1 + 0.2 should read 0.3, not 0.30000000000000004.
  */
 internal fun roundToDigits(n: Double): Double {
-    val rounded = BigDecimal(n).round(MathContext(12)).toDouble()
+    // Total on purpose: BigDecimal throws on Infinity and NaN, so a rounding helper
+    // must never be the place a calculation dies.
+    if (!n.isFinite()) return n
+    // Fifteen significant digits, not twelve: a double is exact to fifteen, so a real
+    // fifteen-digit answer survives whole - 555555555555555 / 5 is 111111111111111 and
+    // used to be cut to 111111111111000 - while a binary tail, which runs to sixteen or
+    // seventeen digits, is still cut (0.1 + 0.2 is 0.30000000000000004 and rounds to 0.3).
+    val rounded = BigDecimal(n).round(MathContext(SIGNIFICANT_DIGITS)).toDouble()
     return if (rounded == 0.0) 0.0 else rounded // also turns -0.0 into 0.0
 }
 
@@ -245,6 +311,12 @@ private fun numberToEntry(n: Double): String =
 
 // ---------------------------------------------------------------- display text
 
+/** Whether a finished number is written with an exponent instead of in full. */
+private fun needsExponent(n: Double): Boolean {
+    val magnitude = abs(n)
+    return magnitude != 0.0 && (magnitude >= 1e15 || magnitude < 1e-6)
+}
+
 /** Formatting for the two lines of the display. */
 object Display {
 
@@ -252,6 +324,17 @@ object Display {
     fun value(state: CalcState): String {
         state.error?.let { return it }
         val entry = state.entry ?: return number(state.current)
+        // Only a value the engine computed may be reformatted. A string the user is
+        // typing is shown exactly as pressed, digit for digit, for as long as they are
+        // pressing: 0.000000123456789 must not turn into an exponent under the finger.
+        // A computed percent result that is tiny does go through [number], because
+        // "0.000000001" reads as zero on a phone, and so does a huge one, which is
+        // hundreds of digits wide written out and runs off the display.
+        if (state.computed) {
+            entry.toDoubleOrNull()?.let { parsed ->
+                if (needsExponent(parsed)) return number(parsed)
+            }
+        }
         return entryText(entry)
     }
 
@@ -280,17 +363,36 @@ object Display {
         return (if (negative) "\u2212" else "") + out
     }
 
-    /** A finished number, with thousands grouping and scientific notation at the extremes. */
+    /**
+     * A finished number, with thousands grouping and scientific notation at the extremes.
+     *
+     * The small end used to be 1e-9, which left a gap between about 1e-9 and 1e-5 where
+     * the plain form was written out in full: 0.00000002 is ten characters before the
+     * grouping, too wide for a phone's display, and the display used to cut it off.
+     *
+     * Below 1e-6 the plain form needs seven zeros after the point before the first
+     * digit that means anything, so the exponent form is both shorter and easier to
+     * read, and that is where it starts now. This is a readability rule, not a
+     * fit-the-box trick: the display measures the string and sizes it to fit whatever
+     * this returns, so no threshold here can produce a truncated number.
+     */
     fun number(n: Double): String {
         if (!n.isFinite()) return if (n > 0) "Infinity" else "\u2212Infinity"
-        val magnitude = abs(n)
-        if (magnitude != 0.0 && (magnitude >= 1e15 || magnitude < 1e-9)) {
-            var exp = String.format(Locale.US, "%.6e", n)
+        if (needsExponent(n)) {
+            // Fifteen significant digits, like every other result: %.6e cut 1e30's
+            // neighbour 9.99999999999998e29 down to "1e30", which is a different number.
+            var exp = String.format(Locale.US, "%.14e", n)
             exp = Regex("(\\.\\d*?)0+e").replace(exp, "$1e")
             exp = exp.replace(".e", "e")
             return exp.replace("e+", "e").replace("-", "\u2212")
         }
-        val text = BigDecimal.valueOf(roundToDigits(n)).stripTrailingZeros().toPlainString()
+        // Not rounded again here. The arithmetic already rounds its own results
+        // (roundToDigits, fifteen significant digits, which is what hides 0.30000000000000004);
+        // doing it a second time in the formatter is what turned a typed
+        // 5555555555555 into 5555555555600 on the pending line. BigDecimal.valueOf
+        // gives the shortest decimal that round-trips, so the number shown is the
+        // number held.
+        val text = BigDecimal.valueOf(n).stripTrailingZeros().toPlainString()
         if (text.contains('e') || text.contains('E')) return text
         return groupInteger(text)
     }
@@ -298,8 +400,12 @@ object Display {
     /** The number being typed, grouped, keeping a trailing decimal point visible. */
     private fun entryText(entry: String): String {
         if (entry.isEmpty()) return "0"
-        val negative = entry.startsWith("-")
-        val body = if (negative) entry.substring(1) else entry
+        val signed = entry.startsWith("-")
+        val body = if (signed) entry.substring(1) else entry
+        // A minus on a zero is kept in the entry - press +/-, then 5, and the 5 should
+        // be negative - but it is never drawn: "−0" is a thing a calculator can show
+        // and should not.
+        val negative = signed && body.toDoubleOrNull() != 0.0
         val parts = body.split(".")
         val whole = if (parts[0].isEmpty()) "0" else parts[0]
         val grouped = Regex("\\B(?=(\\d{3})+(?!\\d))").replace(whole, "\u2009")

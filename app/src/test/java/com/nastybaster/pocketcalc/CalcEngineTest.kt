@@ -91,7 +91,7 @@ class CalcEngineTest {
     fun stopsAtFifteenDigits() = assertEquals("123\u2009456\u2009789\u2009012\u2009345", screen("1234567890123456"))
 
     @Test
-    fun roundsToTwelveSignificantDigits() = assertEquals("0.333333333333", screen("1/3="))
+    fun roundsToFifteenSignificantDigits() = assertEquals("0.333333333333333", screen("1/3="))
 
     @Test
     fun backspaceRemovesOneCharacterAtATime() {
