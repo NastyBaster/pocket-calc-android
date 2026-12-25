@@ -24,6 +24,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -71,12 +74,15 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.unit.Constraints
@@ -265,6 +271,11 @@ fun MenuOverlay(
         // height limit, and the two columns are used only when that measurement does not
         // fit the height there is. The rule is "does it fit", so it holds on any device
         // and at any system font size, which a "is it landscape" test never would.
+        //
+        // Two columns also need the width for two. A phone held upright with the system
+        // text at its largest is too short for one column as well, and splitting its
+        // 360 dp in half left the labels one or two letters wide. There the page stays
+        // one column and scrolls.
         SubcomposeLayout(modifier = Modifier.fillMaxSize()) { constraints ->
             val width = constraints.maxWidth
             val height = constraints.maxHeight
@@ -322,6 +333,35 @@ fun MenuOverlay(
                     )
                 }.map { it.measure(Constraints(maxWidth = width, maxHeight = usable)) }
                 layout(width, height) { spread.forEach { it.place(0, 0) } }
+            } else if (!twoColumnsFit(
+                    contentWidth = width.toDp() - contentPadding * 2 - startInset - endInset,
+                    fontScale = fontScale
+                )
+            ) {
+                val scrolling = subcompose(SCROLL_SLOT) {
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                        SingleColumnPage(
+                            tall = false,
+                            drawCrest = true,
+                            sectionGap = ScrollingSectionGap,
+                            theme = theme,
+                            soundMode = soundMode,
+                            fullScreen = fullScreen,
+                            alpha = alpha,
+                            tMs = tMs,
+                            headerTop = headerTop,
+                            contentPadding = contentPadding,
+                            startInset = startInset,
+                            endInset = endInset,
+                            bottomInset = bottomInset,
+                            onPickTheme = onPickTheme,
+                            onPickSound = onPickSound,
+                            onToggleFullScreen = onToggleFullScreen,
+                            onClose = { closing = true }
+                        )
+                    }
+                }.map { it.measure(Constraints(maxWidth = width, maxHeight = usable)) }
+                layout(width, height) { scrolling.forEach { it.place(0, 0) } }
             } else {
                 // It does not fit: THEME and SOUND on the left, SCREEN and ABOUT on the
                 // right, and everything on screen at once. Scrollable only so that a very
@@ -360,10 +400,25 @@ private val ColumnGap = 32.dp
 /** The gap between two sections in one column of a landscape page. */
 private val SectionGap = 8.dp
 
-/** Slot ids for the measured layouts: the compact one, the spread one, the two columns. */
+/** The gap between two sections when the single column is too tall and scrolls. */
+private val ScrollingSectionGap = 16.dp
+
+/** The narrowest a column of the two-column page may be, at the default text size. */
+private val MinColumnWidth = 250.dp
+
+/**
+ * Whether [contentWidth] holds two readable columns.
+ *
+ * The floor grows with the system text size, because the text in the columns does.
+ */
+internal fun twoColumnsFit(contentWidth: Dp, fontScale: Float): Boolean =
+    (contentWidth - ColumnGap) / 2 >= MinColumnWidth * fontScale
+
+/** Slot ids for the measured layouts. */
 private const val COMPACT_SLOT = "menu-compact"
 private const val SPREAD_SLOT = "menu-spread"
 private const val TWO_SLOT = "menu-two-columns"
+private const val SCROLL_SLOT = "menu-scroll"
 
 /**
  * The page as one column of sections.
@@ -375,6 +430,8 @@ private const val TWO_SLOT = "menu-two-columns"
 @Composable
 private fun SingleColumnPage(
     tall: Boolean,
+    drawCrest: Boolean = tall,
+    sectionGap: Dp = 0.dp,
     theme: CalcTheme,
     soundMode: SoundMode,
     fullScreen: Boolean,
@@ -406,7 +463,7 @@ private fun SingleColumnPage(
             alpha = alpha,
             headerTop = headerTop,
             closeMorph = (tMs / 180f).coerceIn(0f, 1f),
-            drawCrest = tall,
+            drawCrest = drawCrest,
             // 25 dp in both pages. The old square frame drew the mark at 31 dp here and
             // at 14 dp on the two-column page; the first crop drew it at the full box
             // (56 and 36); Anton settled on 25 in landscape and asked portrait to match
@@ -415,11 +472,11 @@ private fun SingleColumnPage(
             onClose = onClose
         )
         ThemeSection(theme, alpha, tMs, onPickTheme)
-        SectionBreak(weight = 0.5f, spread = tall)
+        SectionBreak(weight = 0.5f, spread = tall, gap = sectionGap)
         SoundSection(soundMode, alpha, tMs, onPickSound)
-        SectionBreak(weight = 0.4f, spread = tall)
+        SectionBreak(weight = 0.4f, spread = tall, gap = sectionGap)
         ScreenSection(fullScreen, alpha, tMs, onToggleFullScreen)
-        SectionBreak(weight = 0.6f, spread = tall)
+        SectionBreak(weight = 0.6f, spread = tall, gap = sectionGap)
         AboutSection(alpha, tMs)
         Spacer(Modifier.height(8.dp))
     }
@@ -614,19 +671,35 @@ private fun ThemeSection(
 ) {
     Column {
         SectionLabel("THEME", alpha)
-        Row(
-            modifier = Modifier.fillMaxWidth().heightIn(min = rowMin),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            for ((index, option) in CalcTheme.entries.withIndex()) {
-                GlitchRow(index = index + 1, tMs = tMs, modifier = Modifier.weight(1f)) {
-                    ThemeSwatch(
-                        theme = option,
-                        selected = option == theme,
-                        alpha = alpha,
-                        modifier = Modifier.fillMaxWidth()
-                    ) { onPickTheme(option) }
+        // All five in a row while every name fits its cell, and wrapped onto more rows
+        // when the system text is large enough that one would be cut.
+        val measurer = rememberTextMeasurer()
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val widestName = CalcTheme.entries.maxOf {
+                measurer.measure(themeName(it), ThemeNameStyle, maxLines = 1).size.width
+            }
+            val gap = with(LocalDensity.current) { 6.dp.toPx() }
+            val perRow = ((constraints.maxWidth + gap) / (widestName + gap)).toInt()
+                .coerceIn(1, CalcTheme.entries.size)
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                for (row in CalcTheme.entries.withIndex().chunked(perRow)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().heightIn(min = rowMin),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        for ((index, option) in row) {
+                            GlitchRow(index = index + 1, tMs = tMs, modifier = Modifier.weight(1f)) {
+                                ThemeSwatch(
+                                    theme = option,
+                                    selected = option == theme,
+                                    alpha = alpha,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { onPickTheme(option) }
+                            }
+                        }
+                        repeat(perRow - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
                 }
             }
         }
@@ -688,6 +761,7 @@ private fun ScreenSection(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AboutSection(alpha: Float, tMs: Int, lineHeight: androidx.compose.ui.unit.TextUnit = 19.sp) {
     val context = LocalContext.current
@@ -709,13 +783,19 @@ private fun AboutSection(alpha: Float, tMs: Int, lineHeight: androidx.compose.ui
                     lineHeight = lineHeight
                 )
                 Spacer(Modifier.height(10.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                // Wraps, so large text puts the version under the button, not in a sliver
+                // beside it.
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
                     Text(
                         text = "Open the privacy policy",
                         color = LocalMenuInk.current.ink.copy(alpha = alpha),
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier
+                            .align(Alignment.CenterVertically)
                             .clip(RoundedCornerShape(10.dp))
                             .border(1.dp, LocalMenuInk.current.line(0.18f), RoundedCornerShape(10.dp))
                             // A real click action, so TalkBack, a keyboard and a switch
@@ -723,19 +803,22 @@ private fun AboutSection(alpha: Float, tMs: Int, lineHeight: androidx.compose.ui
                             .clickable(role = Role.Button) { openPrivacy(context, privacyUrl) }
                             .padding(horizontal = 14.dp, vertical = 9.dp)
                     )
-                    Spacer(Modifier.width(12.dp))
                     Text(
                         text = "v${versionName(context)}",
                         color = LocalMenuInk.current.dim.copy(alpha = alpha),
                         fontSize = 11.sp,
-                        modifier = Modifier.weight(1f),
-                        textAlign = TextAlign.End
+                        modifier = Modifier.align(Alignment.CenterVertically).padding(start = 12.dp)
                     )
                 }
             }
         }
     }
 }
+
+private fun themeName(theme: CalcTheme): String =
+    theme.name.lowercase().replaceFirstChar { it.uppercase() }
+
+private val ThemeNameStyle = TextStyle(fontSize = 11.sp)
 
 @Composable
 private fun ThemeSwatch(
@@ -769,7 +852,7 @@ private fun ThemeSwatch(
         }
         Spacer(Modifier.height(8.dp))
         Text(
-            text = theme.name.lowercase().replaceFirstChar { it.uppercase() },
+            text = themeName(theme),
             color = (if (selected) m.ink else m.dim).copy(alpha = alpha),
             fontSize = 11.sp,
             maxLines = 1,
@@ -879,8 +962,8 @@ private fun FullScreenRow(
  * tighter gaps read as one that does not, which is exactly the portrait window.
  */
 @Composable
-private fun ColumnScope.SectionBreak(weight: Float, spread: Boolean) {
-    if (spread) Spacer(Modifier.weight(weight)) else Spacer(Modifier.height(0.dp))
+private fun ColumnScope.SectionBreak(weight: Float, spread: Boolean, gap: Dp) {
+    if (spread) Spacer(Modifier.weight(weight)) else Spacer(Modifier.height(gap))
 }
 
 @Composable

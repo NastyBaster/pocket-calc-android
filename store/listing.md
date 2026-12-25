@@ -25,15 +25,17 @@ WHAT IT DOES
 
 - The four operations, percent, sign change, clear and backspace.
 - A tall display that shows what you are typing and the running total above it.
-- Five colour themes: Amber, Matrix, Grayscale, Ocean and Paper. Tap the theme
-  key and the whole screen changes at once.
+- Five colour themes: Amber, Matrix, Grayscale, Ocean and Paper. Pick one in the
+  menu and the whole screen changes at once.
+- Three sound modes: Sound, Silence and Vibrate.
+- Full screen, if you want the status bar out of the way.
 - The home screen icon follows the theme. Pick Ocean, leave the app, and the
   icon on your home screen is Ocean too.
 
 LANDSCAPE HAS ITS OWN LAYOUT
 
 Turn the phone on its side and the screen is redrawn, not stretched. The keys
-you press once in a while (clear, sign, percent, backspace, theme) move to a rail
+you press once in a while (clear, sign, percent, backspace, menu) move to a rail
 down the left edge, the operators move to a rail down the right, and the digits
 keep the middle. The result is keys that are wide enough and tall enough to hit
 without looking, which is the whole point of a calculator.
@@ -53,14 +55,12 @@ WHAT IT DOES NOT DO
 
 PRIVACY, PLAINLY
 
-The app collects nothing, shares nothing and stores nothing except the theme you
-picked, which stays on your phone and is deleted when you uninstall the app. The
-full policy is at https://nastybaster.github.io/pocket-calc-android/privacy/ and
-it is also linked inside the app, from the small information button on the
-screen.
+The app collects nothing and shares nothing. It remembers three settings on your
+phone: the theme, the sound mode and full screen. Android's own backup may keep a
+copy of them if you have backup turned on. The full policy is at https://nastybaster.github.io/pocket-calc-android/privacy/ and
+it is also linked inside the app, at the bottom of the menu.
 
-Made by Anton Lemishko. It is a small app on purpose: about 900 lines of Kotlin,
-meant to be read as much as used.
+Made by Anton Lemishko. It is a small app on purpose.
 
 ## Contact email
 rsn007@gmail.com
@@ -69,7 +69,14 @@ rsn007@gmail.com
 Category: Tools. Tags: calculator, offline, no ads, themes, privacy.
 
 ## Store assets in this repository
+All of them are PNGs. The screenshots and the feature graphic have no alpha channel,
+because Play refuses one there. The screenshots are taken from the release build of
+8.38, running on an emulator.
+
 - store/icon-512.png: 512 by 512, 32-bit PNG
 - store/feature-graphic-1024x500.png: 1024 by 500
-- store/screenshot-1-portrait.png: 562 by 1000, phone upright
-- store/screenshot-2-landscape.png: 1000 by 562, phone on its side
+- store/screenshot-1-portrait.png: 1080 by 1920, the calculator, Amber
+- store/screenshot-2-menu.png: 1080 by 1920, the menu
+- store/screenshot-3-paper.png: 1080 by 1920, the calculator, Paper
+- store/screenshot-4-landscape.png: 1920 by 1080, phone on its side
+- store/screenshot-5-tablet-landscape.png: 1920 by 1200, tablet

@@ -11,6 +11,7 @@ import android.view.View
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import androidx.annotation.RequiresApi
 
 /**
  * What a key does when it is pressed, given the mode the user picked.
@@ -278,6 +279,7 @@ object KeyFeedback {
      * standstill; the durations are all non-zero, so on a device that ignores
      * amplitudes the whole thing is simply one continuous pulse.
      */
+    @RequiresApi(Build.VERSION_CODES.O)
     private fun ramped(millis: Long): VibrationEffect {
         val step = (millis / 5).coerceAtLeast(1L)
         return VibrationEffect.createWaveform(
@@ -300,7 +302,7 @@ object KeyFeedback {
         val device = "${Build.MANUFACTURER} ${Build.MODEL}, API ${Build.VERSION.SDK_INT}"
         val vibrator = vibrator(context) ?: return "No vibrator service. $device"
         val amplitude = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && vibrator.hasAmplitudeControl()
-        val id = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        val id = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             runCatching { vibrator.id }.getOrDefault(-1)
         } else {
             -1

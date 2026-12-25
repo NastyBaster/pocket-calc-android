@@ -232,7 +232,8 @@ private fun CalcState.toggleSign(): CalcState {
     val s = if (error != null) CalcState() else this
     val e = s.entry
     return if (e != null) {
-        s.copy(entry = if (e.startsWith("-")) e.substring(1) else "-$e", computed = false)
+        // Still the engine's number after a sign change, so [computed] stays as it was.
+        s.copy(entry = if (e.startsWith("-")) e.substring(1) else "-$e")
     } else {
         s.copy(current = roundToDigits(s.current * -1.0))
     }
@@ -243,6 +244,10 @@ private fun CalcState.backspace(): CalcState {
     if (settled) return copy(entry = null, settled = false, current = 0.0)
 
     val e = entry ?: return this
+    // Shown as an exponent, so there is no last digit on screen to take off.
+    if (computed && needsExponent(currentValue())) {
+        return copy(entry = "0", fresh = false, computed = false)
+    }
     val cut = e.dropLast(1)
     return copy(entry = if (cut.isEmpty() || cut == "-") null else cut, computed = false)
 }
@@ -306,6 +311,12 @@ private fun numberToEntry(n: Double): String =
 
 // ---------------------------------------------------------------- display text
 
+/** Whether a finished number is written with an exponent instead of in full. */
+private fun needsExponent(n: Double): Boolean {
+    val magnitude = abs(n)
+    return magnitude != 0.0 && (magnitude >= 1e15 || magnitude < 1e-6)
+}
+
 /** Formatting for the two lines of the display. */
 object Display {
 
@@ -317,10 +328,11 @@ object Display {
         // typing is shown exactly as pressed, digit for digit, for as long as they are
         // pressing: 0.000000123456789 must not turn into an exponent under the finger.
         // A computed percent result that is tiny does go through [number], because
-        // "0.000000001" reads as zero on a phone.
+        // "0.000000001" reads as zero on a phone, and so does a huge one, which is
+        // hundreds of digits wide written out and runs off the display.
         if (state.computed) {
             entry.toDoubleOrNull()?.let { parsed ->
-                if (parsed != 0.0 && abs(parsed) < 1e-6) return number(parsed)
+                if (needsExponent(parsed)) return number(parsed)
             }
         }
         return entryText(entry)
@@ -366,8 +378,7 @@ object Display {
      */
     fun number(n: Double): String {
         if (!n.isFinite()) return if (n > 0) "Infinity" else "\u2212Infinity"
-        val magnitude = abs(n)
-        if (magnitude != 0.0 && (magnitude >= 1e15 || magnitude < 1e-6)) {
+        if (needsExponent(n)) {
             // Fifteen significant digits, like every other result: %.6e cut 1e30's
             // neighbour 9.99999999999998e29 down to "1e30", which is a different number.
             var exp = String.format(Locale.US, "%.14e", n)

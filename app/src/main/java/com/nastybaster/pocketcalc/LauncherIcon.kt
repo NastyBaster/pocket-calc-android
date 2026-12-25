@@ -134,7 +134,10 @@ object LauncherIcon {
         val writes = plan(active) { theme -> isEnabled(pm, context.packageName, theme) }
         if (writes.isEmpty()) return
 
-        if (canBatch(Build.VERSION.SDK_INT, writes.size)) {
+        // The version is spelled out as well, because lint cannot see inside canBatch.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            canBatch(Build.VERSION.SDK_INT, writes.size)
+        ) {
             // Android 13 and later: one call, one package update. The launcher is
             // told about the change once, after all of it has happened, so it
             // never observes a moment with two entries or with none, and does not
