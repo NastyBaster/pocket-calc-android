@@ -8,6 +8,11 @@ and a home screen icon that changes with the theme.
 It works offline, the only thing it asks the phone for is vibration, and it is small on purpose. The code
 is meant to be read.
 
+## What is new in 8.39
+
+- The calculator menu responds to finger and S Pen taps when the pointer moves
+  slightly. The menu also scrolls on smaller screens.
+
 ## What is new in 8.38
 
 Fixes from the check before the Play release.

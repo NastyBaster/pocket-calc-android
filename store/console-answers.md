@@ -62,7 +62,7 @@ never shown to the user. It does not change any answer above.
 
 - **App category**: Tools
 - **Contact email**: rsn007@gmail.com (public on the listing)
-- **Version**: versionName 8.38, versionCode 46
+- **Version**: versionName 8.39, versionCode 47
 - **Signing**: the bundle has to be signed with the upload key, and the old
   sideloading key must not be used. `store/upload-key.md` has the steps. A build
   without `keystore.properties` comes out unsigned, and Play refuses it.

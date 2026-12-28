@@ -70,7 +70,6 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -94,6 +93,7 @@ import com.nastybaster.pocketcalc.R
 import com.nastybaster.pocketcalc.SoundMode
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.awaitCancellation
 
 /**
  * Everything the header used to carry, on one full-screen page.
@@ -246,20 +246,10 @@ fun MenuOverlay(
             .fillMaxSize()
             .background(m.surface)
             .drawBehind { interference(decay, m.ink) }
-            // The page is a surface, not a picture of one: a touch anywhere on it -
-            // the gaps between the rows, the space around the crest, the body below
-            // the last row - is a touch on the menu and stops here. Without this the
-            // empty parts of the page were transparent to touch and the calculator's
-            // keys typed numbers behind the open menu. Consumed in the main pass, so
-            // the controls on the page have already had their turn at the event.
-            .pointerInput(Unit) {
-                awaitPointerEventScope {
-                    while (true) {
-                        val event = awaitPointerEvent(PointerEventPass.Main)
-                        event.changes.forEach { it.consume() }
-                    }
-                }
-            }
+            // Include the whole menu in hit testing so gaps block the keypad behind it.
+            // Leave events available to the menu controls, which check for consumption
+            // again on the final pass and cancel a tap or scroll if a parent took it.
+            .pointerInput(Unit) { awaitCancellation() }
     ) {
         // Which of the two pages is drawn is decided by measuring one of them, not by a
         // breakpoint.
