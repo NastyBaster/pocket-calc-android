@@ -65,6 +65,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
@@ -652,7 +653,12 @@ internal fun DisplayPanel(
     } else {
         Modifier
     }
-    val expressionAlpha = if (atomMoment == null) 1f else (0.2f + 0.8f * atomMoment).coerceIn(0f, 1f)
+    // The upper line is not faded in as a whole: it is built from its top down, in step
+    // with the blocks arriving, so the two rows read as one transfer rather than a new
+    // line appearing while the old one goes.
+    val expressionReveal = atomMoment?.let {
+        ((it - AtomWipeShare) / (1f - AtomWipeShare)).coerceIn(0f, 1f)
+    }
 
     Column(
         modifier = modifier
@@ -723,14 +729,19 @@ internal fun DisplayPanel(
                             .horizontalScroll(expressionScroll),
                         horizontalArrangement = Arrangement.End
                     ) {
-                        ExpressionLine(expression, sizes.secondary, palette, alpha = expressionAlpha)
+                        ExpressionLine(
+                            expression,
+                            sizes.secondary,
+                            palette,
+                            reveal = expressionReveal
+                        )
                     }
                 } else {
                     ExpressionLine(
                         text = expression.ifEmpty { " " },
                         size = sizes.secondary,
                         palette = palette,
-                        alpha = expressionAlpha,
+                        reveal = expressionReveal,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -796,7 +807,14 @@ internal fun DisplayPanel(
                     )
                 }
                 Canvas(modifier = Modifier.fillMaxSize()) {
-                    drawFlight(progress = moment, flight = flight, from = fromRect, to = toRect)
+                    drawFlight(
+                        progress = moment,
+                        flight = flight,
+                        from = fromRect,
+                        to = toRect,
+                        charge = palette.accent,
+                        settled = palette.inkFaint
+                    )
                 }
             }
         }
@@ -810,12 +828,19 @@ private fun ExpressionLine(
     size: TextUnit,
     palette: CalcPalette,
     modifier: Modifier = Modifier,
-    /** 1 normally; less while the line is being built out of the atoms. */
-    alpha: Float = 1f
+    /** Null normally; while the blocks land, how much of the line has been built, 0 to 1. */
+    reveal: Float? = null
 ) {
+    val building = if (reveal != null && reveal < 1f) {
+        Modifier.drawWithContent {
+            clipRect(bottom = reveal * this@drawWithContent.size.height) { this@drawWithContent.drawContent() }
+        }
+    } else {
+        Modifier
+    }
     Text(
         text = text,
-        color = palette.inkFaint.copy(alpha = palette.inkFaint.alpha * alpha),
+        color = palette.inkFaint,
         fontFamily = palette.font,
         fontSize = size,
         // Explicit, not inherited: Material's body style carries a little letter
@@ -826,7 +851,7 @@ private fun ExpressionLine(
         softWrap = false,
         overflow = TextOverflow.Clip,
         textAlign = TextAlign.End,
-        modifier = modifier
+        modifier = modifier.then(building)
     )
 }
 
@@ -1670,7 +1695,16 @@ private fun sampleText(
  * Each dot is crushed to a single pixel as it crosses the gap and comes back to its own
  * size as it lands, which is what reads as the number breaking up and reforming.
  */
-internal fun DrawScope.drawFlight(progress: Float, flight: Flight, from: Rect, to: Rect) {
+internal fun DrawScope.drawFlight(
+    progress: Float,
+    flight: Flight,
+    from: Rect,
+    to: Rect,
+    /** The theme's accent: what a block is charged with on the way across. */
+    charge: Color,
+    /** The colour of the line it is joining: what it settles into on landing. */
+    settled: Color
+) {
     if (progress <= 0f || progress >= 1f) return
     val half = flight.dot / 2f
     for (particle in flight.particles) {
@@ -1695,8 +1729,17 @@ internal fun DrawScope.drawFlight(progress: Float, flight: Flight, from: Rect, t
         val y = startY + (endY - startY) * eased
         val crush = Math.pow(abs(1f - 2f * local).toDouble(), 0.5).toFloat()
         val size = (flight.dot * (0.22f + 0.78f * crush)).coerceAtLeast(1.5f)
+        // The colour runs with the block: the number's own ink leaves, the theme's accent
+        // is what it is charged with in the middle, and it settles into the faint ink of
+        // the line it joins. One accent, not a rainbow: the display is one ink on one
+        // background, and a hue cycle would look like a different app.
+        val colour = if (local < 0.5f) {
+            lerp(particle.color, charge, local * 2f)
+        } else {
+            lerp(charge, settled, (local - 0.5f) * 2f)
+        }
         drawRect(
-            color = particle.color.copy(alpha = 0.95f),
+            color = colour.copy(alpha = 0.95f),
             topLeft = Offset(x - size / 2f, y - size / 2f),
             size = Size(size, size)
         )
