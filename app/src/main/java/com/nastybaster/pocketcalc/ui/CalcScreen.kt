@@ -704,9 +704,10 @@ internal fun DisplayPanel(
                     text = shownLower,
                     color = when {
                         isError -> palette.danger
-                        // While the atoms are in the air this is the number they are
-                        // leaving: it fades out over the first half of the flight.
-                        atomMoment != null -> palette.ink.copy(alpha = ghostAlpha)
+                        // A number that has left the line: it is only the shape the atoms
+                        // start from, so it is drawn at the alpha the flight gives it -
+                        // and at zero once the flight is over.
+                        lower.isEmpty() && ghostText.isNotEmpty() -> palette.ink.copy(alpha = ghostAlpha)
                         emphasis == Display.Emphasis.PREVIEW -> palette.inkDim
                         else -> palette.ink
                     },
