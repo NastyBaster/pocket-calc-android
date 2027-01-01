@@ -760,7 +760,11 @@ internal fun DisplayPanel(
                         // start from, so it is drawn at the alpha the flight gives it -
                         // and at zero once the flight is over.
                         lower.isEmpty() && ghostText.isNotEmpty() -> palette.ink.copy(alpha = ghostAlpha)
-                        emphasis == Display.Emphasis.PREVIEW -> palette.inkDim
+                        // The answer has its own colour. Live, it is that colour held
+                        // back, so it never competes with the number being typed; once
+                        // the sum is finished it is that colour at full strength.
+                        emphasis == Display.Emphasis.PREVIEW -> palette.result.copy(alpha = 0.5f)
+                        emphasis == Display.Emphasis.RESULT -> palette.result
                         else -> palette.ink
                     },
                     fontFamily = palette.font,

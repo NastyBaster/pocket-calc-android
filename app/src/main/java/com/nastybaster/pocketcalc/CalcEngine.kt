@@ -197,6 +197,11 @@ private fun CalcState.chooseOperator(op: Operator): CalcState {
  * for.
  */
 private fun CalcState.expressionAfterOperator(op: Operator): List<ExprPart> {
+    // The line above is a finished sum: it ends here. Its result becomes the first number
+    // of the next expression, and the line starts again from that number.
+    if (settled) {
+        return listOf(ExprPart.Number(Display.number(current), current), ExprPart.Symbol(op))
+    }
     val parts = parts.toMutableList()
     val typed = entry
     when {
@@ -228,12 +233,14 @@ private fun CalcState.equals(): CalcState {
             acc = null,
             op = null,
             settled = true,
-            parts = emptyList()
+            // The dangling operator is not part of a finished sum, so it goes.
+            parts = parts.dropLastWhile { it is ExprPart.Symbol }
         )
     }
 
     if (op != null && acc != null) {
         val value = currentValue()
+        val typed = entry
         val outcome = commit(acc, value, op)
         val result = outcome.value ?: return failed(op, outcome.tooSmall)
         return copy(
@@ -244,9 +251,13 @@ private fun CalcState.equals(): CalcState {
             op = null,
             entry = null,
             settled = true,
-            // The sum is finished, so the upper line goes: the result takes its place as
-            // the first number of the next expression, written where a number is typed.
-            parts = emptyList()
+            // The finished sum stays on the line, with its result below it, until an
+            // operator or AC ends it.
+            parts = if (typed != null) {
+                parts + ExprPart.Number(Display.operandText(typed, computed), value)
+            } else {
+                parts
+            }
         )
     }
 
@@ -261,11 +272,15 @@ private fun CalcState.equals(): CalcState {
             current = again,
             entry = null,
             settled = true,
-            parts = emptyList()
+            parts = listOf(
+                ExprPart.Number(Display.number(base), base),
+                ExprPart.Symbol(last),
+                ExprPart.Number(Display.number(operand), operand)
+            )
         )
     }
 
-    return copy(current = currentValue(), entry = null, settled = true, parts = emptyList())
+    return copy(current = currentValue(), entry = null, settled = true)
 }
 
 /**
@@ -496,21 +511,27 @@ object Display {
     fun lower(state: CalcState): String {
         if (state.error != null) return value(state)
         if (state.parts.isEmpty() && state.op == null) return value(state)
+        // A finished sum keeps its answer under the expression until an operator or AC.
+        if (state.settled) return value(state)
         if (state.entry == null) return ""
         return preview(state)
     }
 
-    /** How bright [lower] is drawn. */
+    /** How [lower] is drawn: as an input, as a live answer, or as the answer. */
     enum class Emphasis {
-        /** The number he is typing, or the result of the last sum: full strength. */
+        /** The number he is typing: the theme's ink. */
         TYPED,
 
-        /** The answer so far, changing as he types: dim. */
-        PREVIEW
+        /** The answer so far, changing as he types: the answer's colour, held back. */
+        PREVIEW,
+
+        /** The answer to a finished sum: the answer's colour at full strength. */
+        RESULT
     }
 
     fun emphasis(state: CalcState): Emphasis = when {
         state.error != null -> Emphasis.TYPED
+        state.settled -> Emphasis.RESULT
         state.parts.isEmpty() && state.op == null -> Emphasis.TYPED
         state.entry == null -> Emphasis.TYPED
         else -> Emphasis.PREVIEW

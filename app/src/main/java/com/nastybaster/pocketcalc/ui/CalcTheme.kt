@@ -41,6 +41,7 @@ data class CalcPalette(
     val ink: Color,            // the big number
     val inkDim: Color,         // the header text and the theme button
     val inkFaint: Color,       // the small expression line and the hint
+    val result: Color,         // the answer: its own colour, not just a brighter ink
     val danger: Color          // an error message
 ) {
     /** Monospace for the matrix theme, the phone's own font for the rest. */
@@ -71,6 +72,7 @@ val AmberPalette = CalcPalette(
     ink = Color(0xFFF4F2EE),
     inkDim = Color(0xFF8D919C),
     inkFaint = Color(0xFF5D616B),
+    result = Color(0xFFF3C88F),
     danger = Color(0xFFE2705F)
 )
 
@@ -98,6 +100,7 @@ val MatrixPalette = CalcPalette(
     ink = Color(0xFFC8FFD8),
     inkDim = Color(0xFF5FA97B),
     inkFaint = Color(0xFF3C6E4F),
+    result = Color(0xFF7CF7A6),
     danger = Color(0xFFFF6B5E)
 )
 
@@ -125,6 +128,7 @@ val GrayscalePalette = CalcPalette(
     ink = Color(0xFFF5F5F5),
     inkDim = Color(0xFF9A9A9E),
     inkFaint = Color(0xFF66666A),
+    result = Color(0xFFFFFFFF),
     danger = Color(0xFFE9E9E9)
 )
 
@@ -152,6 +156,7 @@ val OceanPalette = CalcPalette(
     ink = Color(0xFFEAF2FB),
     inkDim = Color(0xFF8698B0),
     inkFaint = Color(0xFF556A85),
+    result = Color(0xFF7FE0FF),
     danger = Color(0xFFFF7A6B)
 )
 
@@ -179,6 +184,7 @@ val PaperPalette = CalcPalette(
     ink = Color(0xFF24262A),
     inkDim = Color(0xFF6B6C70),
     inkFaint = Color(0xFF94918A),
+    result = Color(0xFF1D5FA8),
     danger = Color(0xFFB4341F)
 )
 

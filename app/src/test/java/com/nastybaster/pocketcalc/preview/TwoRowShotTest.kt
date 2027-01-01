@@ -59,12 +59,17 @@ class TwoRowShotTest {
         return next
     }
 
-    private fun shot(name: String, state: CalcState, atomProgress: Float? = null) {
+    private fun shot(
+        name: String,
+        state: CalcState,
+        atomProgress: Float? = null,
+        theme: CalcTheme = CalcTheme.AMBER
+    ) {
         paparazzi.snapshot(name = name) {
-            PocketCalcTheme(CalcTheme.AMBER) {
+            PocketCalcTheme(theme) {
                 CalcScreen(
                     state = state,
-                    theme = CalcTheme.AMBER,
+                    theme = theme,
                     onAction = {},
                     onOpenMenu = {},
                     atomProgress = atomProgress
@@ -118,4 +123,25 @@ class TwoRowShotTest {
     /** Landing: the blocks arrive on the first operand of the expression. */
     @Test
     fun landing() = shot("two-rows-9-landing", press(CalcState(), "12+"), atomProgress = 0.9f)
+
+    /** After =: the sum stays above, the answer sits below in its own colour. */
+    @Test
+    fun afterEqualsKeepsTheSum() =
+        shot("two-rows-10-after-equals-sum-stays", press(CalcState(), "12+34="))
+
+    /** The answer in every theme, so the colour can be judged on each one. */
+    @Test
+    fun answerInAmber() = shot("two-rows-11-answer-amber", press(CalcState(), "12+34="), theme = CalcTheme.AMBER)
+
+    @Test
+    fun answerInMatrix() = shot("two-rows-12-answer-matrix", press(CalcState(), "12+34="), theme = CalcTheme.MATRIX)
+
+    @Test
+    fun answerInGrayscale() = shot("two-rows-13-answer-grayscale", press(CalcState(), "12+34="), theme = CalcTheme.GRAYSCALE)
+
+    @Test
+    fun answerInOcean() = shot("two-rows-14-answer-ocean", press(CalcState(), "12+34="), theme = CalcTheme.OCEAN)
+
+    @Test
+    fun answerInPaper() = shot("two-rows-15-answer-paper", press(CalcState(), "12+34="), theme = CalcTheme.PAPER)
 }
