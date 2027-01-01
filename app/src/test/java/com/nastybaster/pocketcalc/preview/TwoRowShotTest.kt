@@ -95,4 +95,9 @@ class TwoRowShotTest {
     @Test
     fun atomsMidFlight() =
         shot("two-rows-4-atoms-mid-flight", press(CalcState(), "12+"), atomProgress = 0.3f)
+
+    /** The same flight a moment later, with the pixels landing on the upper line. */
+    @Test
+    fun atomsLanding() =
+        shot("two-rows-5-atoms-landing", press(CalcState(), "12+"), atomProgress = 0.7f)
 }

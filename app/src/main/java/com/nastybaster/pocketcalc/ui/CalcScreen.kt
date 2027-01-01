@@ -88,8 +88,12 @@ import com.nastybaster.pocketcalc.KeyFeedback
 import com.nastybaster.pocketcalc.SoundMode
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import android.graphics.Bitmap
+import android.graphics.Typeface
 import android.provider.Settings
 import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.sqrt
 import kotlin.random.Random
 import com.nastybaster.pocketcalc.CalcAction
 import com.nastybaster.pocketcalc.CalcState
@@ -599,6 +603,7 @@ internal fun DisplayPanel(
     val isError = state.error != null
     val shape = RoundedCornerShape(metrics.displayCorner)
     val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
 
     // The upper line is scrolled to its end, not clipped at its start: with four numbers
     // in, the number he is typing is the rightmost thing on the line, and that is the one
@@ -615,9 +620,11 @@ internal fun DisplayPanel(
     val hasExpression = state.parts.isNotEmpty()
     val atoms = remember { Animatable(1f) }
     var wasTyping by remember { mutableStateOf(false) }
+    var burstId by remember { mutableStateOf(0) }
     val animate = rememberAnimationsAllowed()
     LaunchedEffect(hasExpression) {
         if (hasExpression && wasTyping && animate && state.error == null) {
+            burstId += 1
             atoms.snapTo(0f)
             atoms.animateTo(1f, tween(AtomMillis, easing = LinearEasing))
         }
@@ -674,6 +681,24 @@ internal fun DisplayPanel(
                 maxHeight = maxHeight
             )
             val gapPx = with(density) { metrics.dp(6f).roundToPx() }
+            // The first operand of the expression: where the pixels have to end up.
+            val firstOperandText = ghostText
+            val firstOperandWidthPx = remember(firstOperandText, sizes.secondary, palette.font, measurer) {
+                if (firstOperandText.isEmpty()) {
+                    0f
+                } else {
+                    measurer.measure(
+                        text = AnnotatedString(firstOperandText),
+                        style = TextStyle(
+                            fontFamily = palette.font,
+                            fontSize = sizes.secondary,
+                            letterSpacing = 0.em
+                        ),
+                        maxLines = 1,
+                        softWrap = false
+                    ).size.width.toFloat()
+                }
+            }
             Column(
                 modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.Bottom,
@@ -730,23 +755,38 @@ internal fun DisplayPanel(
             if (moment != null) {
                 val widthPx = with(density) { maxWidth.roundToPx() }.toFloat()
                 val heightPx = with(density) { maxHeight.roundToPx() }.toFloat()
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    drawAtoms(
-                        progress = moment,
-                        from = Rect(
-                            left = widthPx - sizes.primaryWidthPx,
-                            top = heightPx - sizes.primaryHeightPx,
-                            right = widthPx,
-                            bottom = heightPx
-                        ),
-                        to = Rect(
-                            left = widthPx - sizes.secondaryWidthPx,
-                            top = heightPx - sizes.primaryHeightPx - gapPx - sizes.secondaryHeightPx,
-                            right = widthPx,
-                            bottom = heightPx - sizes.primaryHeightPx - gapPx
-                        ),
-                        color = palette.ink
+                val fromRect = Rect(
+                    left = widthPx - sizes.primaryWidthPx,
+                    top = heightPx - sizes.primaryHeightPx,
+                    right = widthPx,
+                    bottom = heightPx
+                )
+                val toRect = Rect(
+                    left = widthPx - sizes.secondaryWidthPx,
+                    top = heightPx - sizes.primaryHeightPx - gapPx - sizes.secondaryHeightPx,
+                    right = widthPx - sizes.secondaryWidthPx + firstOperandWidthPx,
+                    bottom = heightPx - sizes.primaryHeightPx - gapPx
+                )
+                // The particles are the number's own pixels and the operand's own pixels,
+                // read out of two small bitmaps once, when the flight starts. Nothing is
+                // computed per frame: the flight is a list of dots with a start, an end
+                // and the colour the pixel had.
+                val flight = remember(burstId, ghostText, firstOperandText, sizes) {
+                    buildFlight(
+                        from = ghostText,
+                        fromWidthPx = sizes.primaryWidthPx,
+                        fromHeightPx = sizes.primaryHeightPx,
+                        fromSizePx = with(density) { sizes.primary.toPx() },
+                        to = firstOperandText,
+                        toWidthPx = firstOperandWidthPx,
+                        toHeightPx = sizes.secondaryHeightPx,
+                        toSizePx = with(density) { sizes.secondary.toPx() },
+                        mono = palette.mono,
+                        ink = palette.ink
                     )
+                }
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    drawFlight(progress = moment, flight = flight, from = fromRect, to = toRect)
                 }
             }
         }
@@ -1459,63 +1499,6 @@ private const val AtomMillis = 420
 private const val AtomSize = 7f
 
 /**
- * One dot: where it sits on the number (0 to 1 across the line), when it sets off, and
- * how far it is thrown sideways.
- *
- * Seeded, not random per run, so the same expression always breaks up the same way and a
- * render of it can be compared with the last one.
- */
-private class Atom(val x: Float, val y: Float, val delay: Float, val scatter: Float)
-
-private val Atoms: List<Atom> = buildList {
-    val random = Random(20270101)
-    val columns = 8
-    val rows = 7
-    for (row in 0 until rows) {
-        for (column in 0 until columns) {
-            add(
-                Atom(
-                    x = (column + 0.5f) / columns + (random.nextFloat() - 0.5f) * 0.03f,
-                    y = (row + 0.5f) / rows + (random.nextFloat() - 0.5f) * 0.05f,
-                    delay = random.nextFloat() * 0.22f,
-                    scatter = (random.nextFloat() - 0.5f) * 22f
-                )
-            )
-        }
-    }
-}
-
-/**
- * Draws the flight at [progress] (0 at the lower line, 1 at the upper one).
- *
- * [from] is where the number was drawn and [to] where the expression's first operand is,
- * both in pixels, so the dots really start on the digits and end on the line above them.
- */
-internal fun DrawScope.drawAtoms(progress: Float, from: Rect, to: Rect, color: Color) {
-    if (progress <= 0f || progress >= 1f) return
-    if (from.width <= 0f || from.height <= 0f || to.width <= 0f || to.height <= 0f) return
-    for (atom in Atoms) {
-        val local = ((progress - atom.delay) / (1f - atom.delay)).coerceIn(0f, 1f)
-        // Slow off the line, quick through the gap, slow onto the line: the dot is a
-        // pixel for the shortest possible time, which is what reads as a teleport.
-        val eased = local * local * (3f - 2f * local)
-        val startX = from.left + from.width * atom.x + atom.scatter
-        val startY = from.top + from.height * atom.y
-        val endX = to.left + to.width * atom.x
-        val endY = to.top + to.height * atom.y
-        val x = startX + (endX - startX) * eased
-        val y = startY + (endY - startY) * eased
-        val size = (AtomSize * Math.pow(abs(1f - 2f * local).toDouble(), 0.45).toFloat())
-            .coerceAtLeast(1f)
-        drawRect(
-            color = color.copy(alpha = 0.85f * (1f - 0.2f * local)),
-            topLeft = Offset(x - size / 2f, y - size / 2f),
-            size = Size(size, size)
-        )
-    }
-}
-
-/**
  * Whether the phone is willing to show an animation.
  *
  * The system's animator scale is 0 when animations are switched off, in the developer
@@ -1534,5 +1517,153 @@ private fun rememberAnimationsAllowed(): Boolean {
                 1f
             ) > 0f
         }.getOrDefault(true)
+    }
+}
+
+/**
+ * One particle: the pixel it starts as, the pixel it lands as, and its colour.
+ *
+ * The coordinates are inside the box each line was drawn in, so the flight is worked out
+ * once and only shifted into place when it is painted.
+ */
+internal class Particle(
+    val fromX: Float,
+    val fromY: Float,
+    val toX: Float,
+    val toY: Float,
+    val color: Color,
+    val delay: Float
+)
+
+/** A whole flight: the particles and how big each dot is drawn. */
+internal class Flight(val particles: List<Particle>, val dot: Float)
+
+/**
+ * The number's own pixels, and the operand's own pixels, read out of two bitmaps.
+ *
+ * This is the part no particle library does: the same glyphs that are on the screen are
+ * rasterised, sampled on a grid, and each sample becomes a particle with the colour it
+ * had. The dots that leave the lower line are literally the number, and the dots that
+ * arrive are literally the first operand of the expression.
+ *
+ * It runs once per flight, off the key path, on two bitmaps the size of a line of text.
+ */
+internal fun buildFlight(
+    from: String,
+    fromWidthPx: Float,
+    fromHeightPx: Float,
+    fromSizePx: Float,
+    to: String,
+    toWidthPx: Float,
+    toHeightPx: Float,
+    toSizePx: Float,
+    mono: Boolean,
+    ink: Color
+): Flight {
+    val sources = sampleText(from, fromWidthPx, fromHeightPx, fromSizePx, mono, rightAligned = true, ink = ink)
+    val targets = sampleText(to, toWidthPx, toHeightPx, toSizePx, mono, rightAligned = false, ink = ink)
+    val sourcePixels = sources.pixels
+    val targetPixels = targets.pixels
+    if (sourcePixels.isEmpty() || targetPixels.isEmpty()) return Flight(emptyList(), AtomSize)
+    val random = Random(20270101)
+    val particles = sourcePixels.mapIndexed { index, pixel ->
+        // Both lists are read row by row, so pairing by position keeps the top of the
+        // number going to the top of the operand and the bottom to the bottom.
+        val target = targetPixels[(index * targetPixels.size) / sourcePixels.size]
+        Particle(
+            fromX = pixel.x,
+            fromY = pixel.y,
+            toX = target.x,
+            toY = target.y,
+            color = ink,
+            delay = random.nextFloat() * 0.18f
+        )
+    }
+    return Flight(particles, dot = (AtomSize * sources.stepFactor).coerceIn(1.5f, 4f))
+}
+
+/** One opaque pixel of a rendered line, in the bitmap's own coordinates. */
+private class SampledPixel(val x: Float, val y: Float)
+
+/** The samples of one line, and how far apart they were taken. */
+private class Samples(val pixels: List<SampledPixel>, val stepFactor: Float)
+
+/**
+ * Draws [text] into a small bitmap and returns the opaque pixels it found.
+ *
+ * About five hundred samples per line: enough for the shape of a digit to read at phone
+ * size, few enough that the whole flight is five hundred rectangles a frame.
+ */
+private fun sampleText(
+    text: String,
+    widthPx: Float,
+    heightPx: Float,
+    sizePx: Float,
+    mono: Boolean,
+    rightAligned: Boolean,
+    ink: Color
+): Samples {
+    if (text.isEmpty() || widthPx < 1f || heightPx < 1f || sizePx < 1f) return Samples(emptyList(), 1f)
+    val w = widthPx.toInt().coerceIn(1, 2000)
+    val h = heightPx.toInt().coerceIn(1, 400)
+    val step = ceil(sqrt(w.toFloat() * h / 500f)).toInt().coerceAtLeast(2)
+    val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    return try {
+        val canvas = android.graphics.Canvas(bitmap)
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.WHITE
+            textSize = sizePx
+            typeface = if (mono) Typeface.MONOSPACE else Typeface.DEFAULT
+            textAlign = if (rightAligned) android.graphics.Paint.Align.RIGHT else android.graphics.Paint.Align.LEFT
+        }
+        val baseline = h / 2f - (paint.ascent() + paint.descent()) / 2f
+        canvas.drawText(text, if (rightAligned) w.toFloat() else 0f, baseline, paint)
+        val pixels = IntArray(w * h)
+        bitmap.getPixels(pixels, 0, w, 0, 0, w, h)
+        val found = ArrayList<SampledPixel>(640)
+        var y = 0
+        while (y < h) {
+            var x = 0
+            while (x < w) {
+                val alpha = (pixels[y * w + x] ushr 24) and 0xFF
+                if (alpha > 120) found += SampledPixel(x.toFloat(), y.toFloat())
+                x += step
+            }
+            y += step
+        }
+        Samples(found, step.toFloat() * 0.55f)
+    } catch (error: Throwable) {
+        // A device that will not give us a bitmap is a device without the effect, not a
+        // device without a calculator.
+        Samples(emptyList(), 1f)
+    } finally {
+        bitmap.recycle()
+    }
+}
+
+/**
+ * Paints the flight at [progress], from the lower line's box to the operand's box.
+ *
+ * Each dot is crushed to a single pixel as it crosses the gap and comes back to its own
+ * size as it lands, which is what reads as the number breaking up and reforming.
+ */
+internal fun DrawScope.drawFlight(progress: Float, flight: Flight, from: Rect, to: Rect) {
+    if (progress <= 0f || progress >= 1f) return
+    for (particle in flight.particles) {
+        val local = ((progress - particle.delay) / (1f - particle.delay)).coerceIn(0f, 1f)
+        val eased = local * local * (3f - 2f * local)
+        val startX = from.left + particle.fromX
+        val startY = from.top + particle.fromY
+        val endX = to.left + particle.toX
+        val endY = to.top + particle.toY
+        val x = startX + (endX - startX) * eased
+        val y = startY + (endY - startY) * eased
+        val crush = Math.pow(abs(1f - 2f * local).toDouble(), 0.5).toFloat()
+        val size = (flight.dot * (0.3f + 0.7f * crush)).coerceAtLeast(1f)
+        drawRect(
+            color = particle.color.copy(alpha = 0.92f),
+            topLeft = Offset(x - size / 2f, y - size / 2f),
+            size = Size(size, size)
+        )
     }
 }
