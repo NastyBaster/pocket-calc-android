@@ -98,6 +98,15 @@ android {
     }
 
     buildTypes {
+        debug {
+            // A debug build is signed with a different key from the Play one, so it can
+            // never install over it - Android refuses a package whose signature changed.
+            // A suffix makes it a different package instead, which means it sits beside
+            // the Play build on the same phone. That matters right now: the Play build is
+            // on a closed track with a 14 day test running, and uninstalling it to try a
+            // debug build would drop that tester out of the count.
+            applicationIdSuffix = ".debug"
+        }
         release {
             // On, and it matters: a debug build runs every class through the
             // interpreter, opens six compressed DEX files out of the APK at start,
