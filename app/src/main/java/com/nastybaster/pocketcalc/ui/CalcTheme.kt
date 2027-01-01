@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontFamily
 
 /**
@@ -40,14 +41,20 @@ data class CalcPalette(
     val accentGlow: Color,     // the halo around the dot in the header
     val ink: Color,            // the big number
     val inkDim: Color,         // the header text and the theme button
-    val inkFaint: Color,       // the small expression line and the hint
+    val inkFaint: Color,       // quiet details outside the display
+    val expression: Color,     // the upper display row
+    val preview: Color,        // the lower display row while calculating
+    val result: Color,         // the final answer
     val danger: Color          // an error message
 ) {
+    val armedOperatorFill: Color get() = lerp(eqTop, Color.White, 0.35f)
+    val armedOperatorInk: Color get() = if (isLight) keyInk else accentInk
+
     /** Monospace for the matrix theme, the phone's own font for the rest. */
     val font: FontFamily get() = if (mono) FontFamily.Monospace else FontFamily.Default
 }
 
-/** Amber: the original dark palette, unchanged. */
+/** Amber: the original dark palette. */
 val AmberPalette = CalcPalette(
     name = "Amber",
     isLight = false,
@@ -71,6 +78,9 @@ val AmberPalette = CalcPalette(
     ink = Color(0xFFF4F2EE),
     inkDim = Color(0xFF8D919C),
     inkFaint = Color(0xFF5D616B),
+    expression = Color(0xFF9299A7),
+    preview = Color(0xFFAF9774),
+    result = Color(0xFFF3C88F),
     danger = Color(0xFFE2705F)
 )
 
@@ -98,6 +108,9 @@ val MatrixPalette = CalcPalette(
     ink = Color(0xFFC8FFD8),
     inkDim = Color(0xFF5FA97B),
     inkFaint = Color(0xFF3C6E4F),
+    expression = Color(0xFF8DA99A),
+    preview = Color(0xFF7CA991),
+    result = Color(0xFF7CF7A6),
     danger = Color(0xFFFF6B5E)
 )
 
@@ -125,6 +138,9 @@ val GrayscalePalette = CalcPalette(
     ink = Color(0xFFF5F5F5),
     inkDim = Color(0xFF9A9A9E),
     inkFaint = Color(0xFF66666A),
+    expression = Color(0xFF9A9A9A),
+    preview = Color(0xFFBCBCBC),
+    result = Color(0xFFFFFFFF),
     danger = Color(0xFFE9E9E9)
 )
 
@@ -152,6 +168,9 @@ val OceanPalette = CalcPalette(
     ink = Color(0xFFEAF2FB),
     inkDim = Color(0xFF8698B0),
     inkFaint = Color(0xFF556A85),
+    expression = Color(0xFF91A4BD),
+    preview = Color(0xFF77A8BF),
+    result = Color(0xFF7FE0FF),
     danger = Color(0xFFFF7A6B)
 )
 
@@ -179,6 +198,9 @@ val PaperPalette = CalcPalette(
     ink = Color(0xFF24262A),
     inkDim = Color(0xFF6B6C70),
     inkFaint = Color(0xFF94918A),
+    expression = Color(0xFF656A72),
+    preview = Color(0xFF4C6687),
+    result = Color(0xFF154C8B),
     danger = Color(0xFFB4341F)
 )
 

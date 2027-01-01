@@ -55,13 +55,13 @@ object LauncherIcon {
     fun aliasName(theme: CalcTheme): String =
         "MainActivity" + theme.name.lowercase().replaceFirstChar { it.uppercase() }
 
-    /** The alias as a fully qualified class name, which is how it is addressed. */
-    fun className(packageName: String, theme: CalcTheme): String =
-        "$packageName.${aliasName(theme)}"
+    /** The manifest alias lives in the activity namespace even in a debug install. */
+    fun className(theme: CalcTheme): String =
+        "${MainActivity::class.java.name.substringBeforeLast('.')}.${aliasName(theme)}"
 
-    /** The component the PackageManager knows that alias by. */
+    /** The installed application ID and the manifest component name are separate. */
     fun componentName(packageName: String, theme: CalcTheme): ComponentName =
-        ComponentName(packageName, className(packageName, theme))
+        ComponentName(packageName, className(theme))
 
     /**
      * The one alias `AndroidManifest.xml` declares with `android:enabled="true"`,

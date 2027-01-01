@@ -42,7 +42,7 @@
         <activity
             android:name=".TrampolineActivity"
             android:exported="true"
-            android:taskAffinity="com.nastybaster.pocketcalc.trampoline"
+            android:taskAffinity="${applicationId}.trampoline"
             android:excludeFromRecents="true"
             android:theme="@style/Theme.PocketCalc.Trampoline" />
 

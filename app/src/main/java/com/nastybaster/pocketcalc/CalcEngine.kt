@@ -37,6 +37,21 @@ sealed interface CalcAction {
 }
 
 /**
+ * One piece of the expression written on the upper line.
+ *
+ * The line is a list of these rather than a string, so a number keeps the text it was
+ * typed or calculated as - the digits he pressed, or a result already rounded the way
+ * every other result is - while the arithmetic keeps the double it needs.
+ */
+sealed interface ExprPart {
+    /** A number: [text] is what the line shows, [value] is what the arithmetic uses. */
+    data class Number(val text: String, val value: Double) : ExprPart
+
+    /** An operator between two numbers. */
+    data class Symbol(val operator: Operator) : ExprPart
+}
+
+/**
  * One snapshot of the calculator.
  *
  * entry     the digits being typed right now, as text ("12.5"), or null
@@ -66,7 +81,22 @@ data class CalcState(
      * than a run of zeros - and must never touch a string the user is typing: the
      * digits they pressed stay exactly as pressed until the calculation is finished.
      */
-    val computed: Boolean = false
+    val computed: Boolean = false,
+    /**
+     * The expression written on the upper line: every finished operand and the
+     * operator after it, oldest first.
+     *
+     * It is kept beside [acc] and [op] rather than instead of them: the arithmetic still
+     * runs on the running total the way it always did, and this is the record of what
+     * was typed to get there. That is what makes four numbers readable at once - the
+     * running total alone could never say which four.
+     *
+     * The number being typed is not in here. It joins the line when the operator after
+     * it is pressed, which is also the moment the line itself appears.
+     */
+    val parts: List<ExprPart> = emptyList(),
+    /** The first operand has moved up and the second has yet to be entered. */
+    val awaitingSecondOperand: Boolean = false
 )
 
 /** How many digits a single number may have. */
@@ -111,7 +141,7 @@ private fun CalcState.digit(d: Char): CalcState {
         "-0" -> "-$d"
         else -> entry + d
     }
-    return s.copy(entry = next, computed = false)
+    return s.copy(entry = next, computed = false, awaitingSecondOperand = false)
 }
 
 private fun CalcState.decimal(): CalcState {
@@ -121,7 +151,7 @@ private fun CalcState.decimal(): CalcState {
 
     val entry = s.entry ?: "0"
     if (entry.contains(".")) return s
-    return s.copy(entry = "$entry.", computed = false)
+    return s.copy(entry = "$entry.", computed = false, awaitingSecondOperand = false)
 }
 
 // ---------------------------------------------------------------- operators
@@ -153,20 +183,68 @@ private fun CalcState.chooseOperator(op: Operator): CalcState {
         current = runningTotal,
         entry = null,
         settled = false,
-        op = op
+        op = op,
+        parts = expressionAfterOperator(op),
+        awaitingSecondOperand = this.op == null || awaitingSecondOperand
     )
+}
+
+/**
+ * The expression with the operator just pressed added to it.
+ *
+ * The operand that has just been finished joins the line as it is drawn, so the upper
+ * line always holds every number typed and every operator between them. Pressing an
+ * operator twice replaces it instead of writing a second one, and pressing one after
+ * "=" keeps the expression it has just finished, so the number on the lower line is
+ * visibly the total of what is written above it rather than a fresh start nobody asked
+ * for.
+ */
+private fun CalcState.expressionAfterOperator(op: Operator): List<ExprPart> {
+    // The line above is a finished sum: it ends here. Its result becomes the first number
+    // of the next expression, and the line starts again from that number.
+    if (settled) {
+        return listOf(ExprPart.Number(Display.number(current), current), ExprPart.Symbol(op))
+    }
+    val parts = parts.toMutableList()
+    val typed = entry
+    when {
+        typed != null -> {
+            parts += ExprPart.Number(Display.operandText(typed, computed), typed.toDoubleOrNull() ?: 0.0)
+            parts += ExprPart.Symbol(op)
+        }
+        parts.lastOrNull() is ExprPart.Symbol -> parts[parts.lastIndex] = ExprPart.Symbol(op)
+        parts.isNotEmpty() -> parts += ExprPart.Symbol(op)
+        else -> {
+            // Nothing typed and nothing on the line: a percent result, or a value left
+            // there by an earlier "=". It is still an operand, so it is written down.
+            val start = if (settled) current else currentValue()
+            parts += ExprPart.Number(Display.number(start), start)
+            parts += ExprPart.Symbol(op)
+        }
+    }
+    return parts
 }
 
 private fun CalcState.equals(): CalcState {
     if (error != null) return this
 
-    // Operator pressed but no second number typed: just settle on the total.
+    // Operator pressed but no second number typed: the expression ends on the total,
+    // and that total becomes the first number of the next one.
     if (op != null && acc != null && entry == null) {
-        return copy(current = acc, acc = null, op = null, settled = true)
+        return copy(
+            current = acc,
+            acc = null,
+            op = null,
+            settled = true,
+            // The dangling operator is not part of a finished sum, so it goes.
+            parts = parts.dropLastWhile { it is ExprPart.Symbol },
+            awaitingSecondOperand = false
+        )
     }
 
     if (op != null && acc != null) {
         val value = currentValue()
+        val typed = entry
         val outcome = commit(acc, value, op)
         val result = outcome.value ?: return failed(op, outcome.tooSmall)
         return copy(
@@ -176,17 +254,34 @@ private fun CalcState.equals(): CalcState {
             acc = null,
             op = null,
             entry = null,
-            settled = true
+            settled = true,
+            // The finished sum stays on the line, with its result below it, until an
+            // operator or AC ends it.
+            parts = if (typed != null) {
+                parts + ExprPart.Number(Display.operandText(typed, computed), value)
+            } else {
+                parts
+            }
         )
     }
 
-    // Pressing "=" again repeats the last operation.
+    // Pressing "=" again repeats the last operation on the number now on the line.
     val last = lastOp
     if (last != null) {
         val base = if (entry != null) currentValue() else current
-        val outcome = commit(base, lastOperand ?: 0.0, last)
+        val operand = lastOperand ?: 0.0
+        val outcome = commit(base, operand, last)
         val again = outcome.value ?: return failed(last, outcome.tooSmall)
-        return copy(current = again, entry = null, settled = true)
+        return copy(
+            current = again,
+            entry = null,
+            settled = true,
+            parts = listOf(
+                ExprPart.Number(Display.number(base), base),
+                ExprPart.Symbol(last),
+                ExprPart.Number(Display.number(operand), operand)
+            )
+        )
     }
 
     return copy(current = currentValue(), entry = null, settled = true)
@@ -221,7 +316,8 @@ private fun CalcState.percent(): CalcState {
             entry = numberToEntry(result),
             settled = false,
             fresh = true,
-            computed = true
+            computed = true,
+            awaitingSecondOperand = false
         )
     } else {
         copy(current = result, entry = null, settled = true, fresh = false)
@@ -241,7 +337,9 @@ private fun CalcState.toggleSign(): CalcState {
 
 private fun CalcState.backspace(): CalcState {
     if (error != null) return CalcState()
-    if (settled) return copy(entry = null, settled = false, current = 0.0)
+    // A finished expression goes as a whole: taking one digit off a result would leave
+    // the line above it describing a sum that is no longer the one on the display.
+    if (settled) return copy(entry = null, settled = false, current = 0.0, parts = emptyList())
 
     val e = entry ?: return this
     // Shown as an exponent, so there is no last digit on screen to take off.
@@ -278,6 +376,15 @@ private fun commit(a: Double, b: Double, op: Operator): Outcome {
         (op == Operator.MULTIPLY || op == Operator.DIVIDE)
     return if (vanished) Outcome(null, tooSmall = true) else Outcome(rounded)
 }
+
+/**
+ * One operation, as the engine does it, for the live answer on the lower line.
+ *
+ * Null where [commit] has no answer to give - a division by zero, or a result that ran
+ * off the top of a double - so the caller can leave the line empty instead of drawing
+ * a number that is not the one "=" will produce.
+ */
+private fun combine(a: Double, b: Double, op: Operator): Double? = commit(a, b, op).value
 
 private fun failed(op: Operator?, tooSmall: Boolean = false): CalcState = CalcState(
     error = when {
@@ -324,13 +431,22 @@ object Display {
     fun value(state: CalcState): String {
         state.error?.let { return it }
         val entry = state.entry ?: return number(state.current)
-        // Only a value the engine computed may be reformatted. A string the user is
-        // typing is shown exactly as pressed, digit for digit, for as long as they are
-        // pressing: 0.000000123456789 must not turn into an exponent under the finger.
-        // A computed percent result that is tiny does go through [number], because
-        // "0.000000001" reads as zero on a phone, and so does a huge one, which is
-        // hundreds of digits wide written out and runs off the display.
-        if (state.computed) {
+        return operandText(entry, state.computed)
+    }
+
+    /**
+     * A number as the display writes it: the digits he pressed, or, when the engine made
+     * it, the same number in the form every other result takes.
+     *
+     * Only a value the engine computed may be reformatted. A string the user is typing is
+     * shown exactly as pressed, digit for digit, for as long as they are pressing:
+     * 0.000000123456789 must not turn into an exponent under the finger. A computed
+     * percent result that is tiny does go through [number], because "0.000000001" reads
+     * as zero on a phone, and so does a huge one, which is hundreds of digits wide
+     * written out and runs off the display.
+     */
+    internal fun operandText(entry: String, computed: Boolean): String {
+        if (computed) {
             entry.toDoubleOrNull()?.let { parsed ->
                 if (needsExponent(parsed)) return number(parsed)
             }
@@ -338,12 +454,119 @@ object Display {
         return entryText(entry)
     }
 
-    /** The small line above it: "12 +" while an operation is pending. */
+    /**
+     * The upper line: the whole expression, every operand and every operator.
+     *
+     * It used to be the pending operation only - "5 +" - which was all the state could
+     * say. Four numbers in, that line was still one number and an operator, and the
+     * three he had already typed were nowhere on the screen even though the calculator
+     * still had them. This writes the expression down as it is built.
+     *
+     * A number being typed appears here too, once the expression has started, so the
+     * line grows under the finger and the answer on the lower line keeps up with it.
+     */
     fun expression(state: CalcState): String {
         if (state.error != null) return ""
-        val acc = state.acc ?: return ""
-        val op = state.op ?: return ""
-        return "${number(acc)} ${op.symbol}"
+        val items = ArrayList<String>(state.parts.size + 3)
+        for (part in state.parts) {
+            items += when (part) {
+                is ExprPart.Number -> part.text
+                is ExprPart.Symbol -> part.operator.symbol
+            }
+        }
+        if (items.isEmpty()) {
+            // A state with no expression of its own: an older save, or one built by
+            // hand. It still has an acc and an op, and those are what it can show.
+            val acc = state.acc
+            val op = state.op
+            if (acc == null || op == null) return ""
+            items += number(acc)
+            items += op.symbol
+        }
+        state.entry?.let { items += operandText(it, state.computed) }
+        return items.joinToString(" ")
+    }
+
+    /**
+     * The answer so far, for the lower line, while an expression is still being built.
+     *
+     * It is worked out the same way "=" would work it out - left to right, one operation
+     * at a time, on the same rounded numbers - so what he watches while typing is the
+     * answer he will get, not an estimate of it. Empty when there is nothing to work out
+     * yet, or when the sum cannot be worked out at all (a division by zero still being
+     * typed): the line says nothing rather than something wrong, and "=" is what says
+     * why.
+     */
+    fun preview(state: CalcState): String {
+        if (state.error != null || state.settled) return ""
+        if (state.op == null && state.parts.isEmpty()) return ""
+        val total = runningTotal(state) ?: return ""
+        return number(total)
+    }
+
+    /**
+     * The current entry before an expression, then the running total from the
+     * second operand onward. After equals, show the final answer.
+     */
+    fun lower(state: CalcState): String {
+        if (state.error != null) return value(state)
+        if (state.parts.isEmpty() && state.op == null) return value(state)
+        // A finished sum keeps its answer under the expression until an operator or AC.
+        if (state.settled) return value(state)
+        if (state.awaitingSecondOperand) return ""
+        return preview(state)
+    }
+
+    /** How [lower] is drawn: as an input, as a live answer, or as the answer. */
+    enum class Emphasis {
+        /** The number he is typing: the theme's ink. */
+        TYPED,
+
+        /** The answer so far, changing as he types: the answer's colour, held back. */
+        PREVIEW,
+
+        /** The answer to a finished sum: the answer's colour at full strength. */
+        RESULT
+    }
+
+    fun emphasis(state: CalcState): Emphasis = when {
+        state.error != null -> Emphasis.TYPED
+        state.settled -> Emphasis.RESULT
+        state.parts.isEmpty() && state.op == null -> Emphasis.TYPED
+        else -> Emphasis.PREVIEW
+    }
+
+    /**
+     * The expression worked out left to right, exactly as "=" would.
+     *
+     * A number in [CalcState.parts] carries the double it was written from, so this is
+     * the same arithmetic on the same values the engine holds - not a second, differently
+     * rounded calculation.
+     */
+    private fun runningTotal(state: CalcState): Double? {
+        var total: Double? = null
+        var pending: Operator? = null
+        for (part in state.parts) {
+            when (part) {
+                is ExprPart.Number -> {
+                    val op = pending
+                    total = if (op == null) part.value else combine(total ?: return null, part.value, op) ?: return null
+                    pending = null
+                }
+                is ExprPart.Symbol -> pending = part.operator
+            }
+        }
+        if (total == null) {
+            val acc = state.acc ?: return null
+            total = acc
+            pending = state.op
+        }
+        val entry = state.entry?.toDoubleOrNull()
+        if (entry != null) {
+            val op = pending
+            total = if (op == null) entry else combine(total ?: return null, entry, op) ?: return null
+        }
+        return total
     }
 
     /** Which operator key should look pressed. */

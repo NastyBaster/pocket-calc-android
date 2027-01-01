@@ -1,13 +1,17 @@
 package com.nastybaster.pocketcalc.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -48,20 +52,28 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -80,9 +92,17 @@ import com.nastybaster.pocketcalc.KeyFeedback
 import com.nastybaster.pocketcalc.SoundMode
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import android.graphics.Bitmap
+import android.graphics.Typeface
+import android.provider.Settings
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.sqrt
+import kotlin.random.Random
 import com.nastybaster.pocketcalc.CalcAction
 import com.nastybaster.pocketcalc.CalcState
 import com.nastybaster.pocketcalc.Display
+import com.nastybaster.pocketcalc.ExprPart
 import com.nastybaster.pocketcalc.Operator
 
 /**
@@ -208,7 +228,9 @@ fun CalcScreen(
     onToggleFullScreen: () -> Unit = {},
     onCloseMenu: () -> Unit = {},
     /** For renders: pins the menu's clock so a still frame can show a settled page. */
-    menuInitialTimeMs: Int = 0
+    menuInitialTimeMs: Int = 0,
+    /** For renders: freezes the atoms at one moment of their flight, 0 to 1. */
+    atomProgress: Float? = null
 ) {
     val palette = theme.palette
     val armed = Display.armedOperator(state)
@@ -392,7 +414,7 @@ fun CalcScreen(
 
                 Header(palette, metrics, onOpenMenu)
 
-                DisplayPanel(state = state, metrics = metrics, modifier = displayModifier)
+                DisplayPanel(state = state, metrics = metrics, modifier = displayModifier, atomProgress = atomProgress)
 
                 Spacer(Modifier.height(metrics.gap + 2.dp))
 
@@ -568,12 +590,63 @@ private val TitleFloorDp = 8.dp
 private const val TitleFontScaleCap = 1.3f
 
 @Composable
-internal fun DisplayPanel(state: CalcState, metrics: Metrics, modifier: Modifier = Modifier) {
+internal fun DisplayPanel(
+    state: CalcState,
+    metrics: Metrics,
+    modifier: Modifier = Modifier,
+    /** For renders: freezes the atoms at one moment of their flight, 0 to 1. */
+    atomProgress: Float? = null
+) {
     val palette = LocalCalcPalette.current
-    val value = Display.value(state)
+    // The lower line is not always the number being typed any more: while an expression
+    // is being built it is the answer so far, and after "=" it is the answer. Which one
+    // it is decides how bright it is drawn.
+    val lower = Display.lower(state)
     val expression = Display.expression(state)
+    val emphasis = Display.emphasis(state)
     val isError = state.error != null
     val shape = RoundedCornerShape(metrics.displayCorner)
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+
+    // The upper line is scrolled to its end, not clipped at its start: with four numbers
+    // in, the number he is typing is the rightmost thing on the line, and that is the one
+    // that must stay visible. Started at the end so the first frame of a restored
+    // expression is already right, and kept there as the line grows.
+    val expressionScroll = rememberScrollState(initial = Int.MAX_VALUE)
+    LaunchedEffect(expression) { expressionScroll.scrollTo(expressionScroll.maxValue) }
+
+    // Both a typed number and a previous result fly up when they start a new expression.
+    val waiting = state.awaitingSecondOperand
+    val atoms = remember { Animatable(1f) }
+    var wasWaiting by remember { mutableStateOf(waiting) }
+    val animate = rememberAnimationsAllowed()
+    val startsTransfer = waiting && !wasWaiting && animate
+    LaunchedEffect(waiting) {
+        atoms.snapTo(if (startsTransfer) 0f else 1f)
+        wasWaiting = waiting
+        if (startsTransfer) atoms.animateTo(1f, tween(AtomMillis, easing = LinearEasing))
+    }
+    val atomMoment = atomProgress ?: when {
+        startsTransfer -> 0f
+        waiting && atoms.value < 1f -> atoms.value
+        else -> null
+    }
+
+    val firstOperandText = (state.parts.firstOrNull() as? ExprPart.Number)?.text.orEmpty()
+    // Draw the departing glyph until its pixels leave. The lower row has no total yet.
+    val departureProgress = atomMoment?.takeIf { waiting }
+    val departure = if (departureProgress != null) {
+        val wipe = (departureProgress / AtomWipeShare).coerceIn(0f, 1f)
+        Modifier.drawWithContent {
+            clipRect(top = wipe * size.height) { this@drawWithContent.drawContent() }
+        }
+    } else {
+        Modifier
+    }
+    val expressionReveal = atomMoment?.let {
+        ((it - AtomWipeShare) / (1f - AtomWipeShare)).coerceIn(0f, 1f)
+    }
 
     Column(
         modifier = modifier
@@ -591,18 +664,17 @@ internal fun DisplayPanel(state: CalcState, metrics: Metrics, modifier: Modifier
     ) {
         // The two lines are sized together, not separately.
         //
-        // The small line gets a real share of the box, because a pending operation he
-        // cannot read is the same as no pending operation. The number then takes what
-        // is left, and if that would make the number smaller than 1.7 times the line
-        // above it, the line shrinks instead - the number is never the smaller of the
-        // two, at any length.
+        // The upper line gets a real share of the box, because an expression he cannot
+        // read is the same as no expression. The number then takes what is left, and if
+        // that would make the number smaller than 1.7 times the line above it, the line
+        // shrinks instead - the number is never the smaller of the two, at any length.
         BoxWithConstraints(
             modifier = Modifier.fillMaxWidth().weight(1f),
             contentAlignment = Alignment.BottomEnd
         ) {
             val sizes = fittedPair(
                 secondary = expression,
-                primary = value,
+                primary = lower.ifEmpty { firstOperandText },
                 font = palette.font,
                 primaryWeight = if (isError) FontWeight.Normal else FontWeight.Light,
                 primaryTrackingEm = if (isError) 0f else -0.02f,
@@ -611,29 +683,65 @@ internal fun DisplayPanel(state: CalcState, metrics: Metrics, modifier: Modifier
                 maxWidth = maxWidth,
                 maxHeight = maxHeight
             )
+            val gapPx = with(density) { metrics.dp(6f).roundToPx() }
+            // The first operand of the expression: where the pixels have to end up.
+            val firstOperandWidthPx = remember(firstOperandText, sizes.secondary, palette.font, measurer) {
+                if (firstOperandText.isEmpty()) {
+                    0f
+                } else {
+                    measurer.measure(
+                        text = AnnotatedString(firstOperandText),
+                        style = TextStyle(
+                            fontFamily = palette.font,
+                            fontSize = sizes.secondary,
+                            letterSpacing = 0.em
+                        ),
+                        maxLines = 1,
+                        softWrap = false
+                    ).size.width.toFloat()
+                }
+            }
             Column(
                 modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.Bottom,
                 horizontalAlignment = Alignment.End
             ) {
+                if (sizes.secondaryOverflows) {
+                    // Too long for the line at the smallest size it may be drawn at, so
+                    // it runs off the left edge and the line scrolls: what he is typing
+                    // is on the right, and the older operands are still there to reach.
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(expressionScroll),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        ExpressionLine(
+                            expression,
+                            sizes.secondary,
+                            palette,
+                            reveal = expressionReveal
+                        )
+                    }
+                } else {
+                    ExpressionLine(
+                        text = expression.ifEmpty { " " },
+                        size = sizes.secondary,
+                        palette = palette,
+                        reveal = expressionReveal,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
                 Text(
-                    text = expression.ifEmpty { " " },
-                    color = palette.inkFaint,
-                    fontFamily = palette.font,
-                    fontSize = sizes.secondary,
-                    // Explicit, not inherited: Material's body style carries a little
-                    // letter spacing, and the drawn line would then be wider than the
-                    // one that was measured to fit.
-                    letterSpacing = 0.em,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Clip,
-                    textAlign = TextAlign.End,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Text(
-                    text = value,
-                    color = if (isError) palette.danger else palette.ink,
+                    // Keep the row's height even when the operand has moved away.
+                    text = lower.ifEmpty { firstOperandText },
+                    color = when {
+                        isError -> palette.danger
+                        lower.isEmpty() && departureProgress == null -> Color.Transparent
+                        emphasis == Display.Emphasis.PREVIEW -> palette.preview
+                        emphasis == Display.Emphasis.RESULT -> palette.result
+                        else -> palette.ink
+                    },
                     fontFamily = palette.font,
                     fontSize = sizes.primary,
                     fontWeight = if (isError) FontWeight.Normal else FontWeight.Light,
@@ -647,14 +755,105 @@ internal fun DisplayPanel(state: CalcState, metrics: Metrics, modifier: Modifier
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = metrics.dp(6f))
+                        .then(if (lower.isEmpty()) Modifier.clearAndSetSemantics {} else Modifier)
+                        .then(departure)
                 )
+            }
+            val moment = atomMoment
+            if (moment != null) {
+                val widthPx = with(density) { maxWidth.roundToPx() }.toFloat()
+                val heightPx = with(density) { maxHeight.roundToPx() }.toFloat()
+                val fromRect = Rect(
+                    left = widthPx - sizes.primaryWidthPx,
+                    top = heightPx - sizes.primaryHeightPx,
+                    right = widthPx,
+                    bottom = heightPx
+                )
+                val toRect = Rect(
+                    left = widthPx - sizes.secondaryWidthPx,
+                    top = heightPx - sizes.primaryHeightPx - gapPx - sizes.secondaryHeightPx,
+                    right = widthPx - sizes.secondaryWidthPx + firstOperandWidthPx,
+                    bottom = heightPx - sizes.primaryHeightPx - gapPx
+                )
+                // The particles are the number's own pixels and the operand's own pixels,
+                // read out of two small bitmaps once, when the flight starts. Nothing is
+                // computed per frame: the flight is a list of dots with a start, an end
+                // and the colour the pixel had.
+                val flight = remember(firstOperandText, sizes) {
+                    buildFlight(
+                        from = firstOperandText,
+                        fromWidthPx = sizes.primaryWidthPx,
+                        fromHeightPx = sizes.primaryHeightPx,
+                        fromSizePx = with(density) { sizes.primary.toPx() },
+                        to = firstOperandText,
+                        toWidthPx = firstOperandWidthPx,
+                        toHeightPx = sizes.secondaryHeightPx,
+                        toSizePx = with(density) { sizes.secondary.toPx() },
+                        mono = palette.mono,
+                        ink = palette.ink
+                    )
+                }
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    drawFlight(
+                        progress = moment,
+                        flight = flight,
+                        from = fromRect,
+                        to = toRect,
+                        charge = palette.accent,
+                        settled = palette.expression
+                    )
+                }
             }
         }
     }
 }
 
-/** The two letter sizes the display draws its two lines at. */
-private data class PairSizes(val primary: TextUnit, val secondary: TextUnit)
+/** The upper line displays the complete expression. */
+@Composable
+private fun ExpressionLine(
+    text: String,
+    size: TextUnit,
+    palette: CalcPalette,
+    modifier: Modifier = Modifier,
+    /** Null normally; while the blocks land, how much of the line has been built, 0 to 1. */
+    reveal: Float? = null
+) {
+    val building = if (reveal != null && reveal < 1f) {
+        Modifier.drawWithContent {
+            clipRect(bottom = reveal * this@drawWithContent.size.height) { this@drawWithContent.drawContent() }
+        }
+    } else {
+        Modifier
+    }
+    Text(
+        text = text,
+        color = palette.expression,
+        fontFamily = palette.font,
+        fontSize = size,
+        // Explicit, not inherited: Material's body style carries a little letter
+        // spacing, and the drawn line would then be wider than the one that was
+        // measured to fit.
+        letterSpacing = 0.em,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Clip,
+        textAlign = TextAlign.End,
+        modifier = modifier.then(building)
+    )
+}
+
+/** The two letter sizes the display draws its two lines at, and how big each came out. */
+private data class PairSizes(
+    val primary: TextUnit,
+    val secondary: TextUnit,
+    /** Pixels the number takes, so the atoms can start where it was drawn. */
+    val primaryWidthPx: Float,
+    val primaryHeightPx: Float,
+    /** Pixels the expression takes, and whether it had to be given more room. */
+    val secondaryWidthPx: Float,
+    val secondaryHeightPx: Float,
+    val secondaryOverflows: Boolean
+)
 
 /**
  * The sizes of the number and of the line above it, measured to fit and to stay ordered.
@@ -704,7 +903,14 @@ private fun fittedPair(
         // had to overflow it. Comparing an unconstrained width against the box was not
         // the same question: the draw is clipped to the box, so a string that measured a
         // hair too wide was silently cut at the edge instead of being shrunk.
-        fun layoutOf(text: String, size: Float, weight: FontWeight, trackingEm: Float) =
+        fun layoutOf(
+            text: String,
+            size: Float,
+            weight: FontWeight,
+            trackingEm: Float,
+            /** False to measure the whole string, however wide it is. */
+            clipToBox: Boolean = true
+        ) =
             measurer.measure(
                 text = AnnotatedString(text),
                 style = TextStyle(
@@ -718,8 +924,16 @@ private fun fittedPair(
                 overflow = TextOverflow.Clip,
                 // A hair narrower than the line is drawn in: the last thing that should
                 // ever happen is a glyph losing its right edge to a rounding difference.
-                constraints = Constraints(maxWidth = (widthPx * 0.99f).toInt())
+                constraints = if (clipToBox) {
+                    Constraints(maxWidth = (widthPx * 0.99f).toInt())
+                } else {
+                    Constraints()
+                }
             )
+
+        /** How wide the line really is, not how much of it the box lets through. */
+        fun widthOf(text: String, size: Float, weight: FontWeight, trackingEm: Float): Float =
+            layoutOf(text, size, weight, trackingEm, clipToBox = false).size.width.toFloat()
 
         fun lineHeight(text: String, size: Float, weight: FontWeight, trackingEm: Float): Int =
             layoutOf(text, size, weight, trackingEm).size.height
@@ -756,7 +970,18 @@ private fun fittedPair(
                 )
             }
         }
-        PairSizes(primary = primarySize.sp, secondary = secondarySize.sp)
+        PairSizes(
+            primary = primarySize.sp,
+            secondary = secondarySize.sp,
+            primaryWidthPx = widthOf(primary, primarySize, primaryWeight, primaryTrackingEm),
+            primaryHeightPx = lineHeight(primary, primarySize, primaryWeight, primaryTrackingEm).toFloat(),
+            secondaryWidthPx = widthOf(secondaryText, secondarySize, FontWeight.Normal, 0f),
+            secondaryHeightPx = lineHeight(secondaryText, secondarySize, FontWeight.Normal, 0f).toFloat(),
+            // Asked of the drawn string at the size it will be drawn at, so a line that
+            // still does not fit at its smallest size is the one that scrolls.
+            secondaryOverflows = hasSecondary &&
+                layoutOf(secondaryText, secondarySize, FontWeight.Normal, 0f).didOverflowWidth
+        )
     }
 }
 
@@ -908,7 +1133,7 @@ internal fun OperatorKey(
             symbol,
             OperatorGlyph,
             FontWeight.Normal,
-            if (isArmed) palette.accentInk else palette.accent
+            if (isArmed) palette.armedOperatorInk else palette.accent
         )
     }
 }
@@ -1001,7 +1226,7 @@ internal fun Key(
     val shape = RoundedCornerShape(metrics.corner)
 
     val background: Brush = when {
-        style == KeyStyle.Op && armed -> SolidColor(palette.accent)
+        style == KeyStyle.Op && armed -> SolidColor(palette.armedOperatorFill)
         style == KeyStyle.Op -> Brush.verticalGradient(listOf(palette.opKeyHigh, palette.opKey))
         style == KeyStyle.Equals -> Brush.verticalGradient(listOf(palette.eqTop, palette.accent))
         style == KeyStyle.Util -> Brush.verticalGradient(listOf(palette.utilHigh, palette.util))
@@ -1275,4 +1500,235 @@ private fun notchIsCentred(view: android.view.View): Boolean {
     if (top.isEmpty()) return true
     val width = view.width.takeIf { it > 0 } ?: return true
     return top.all { rect -> rect.centerX() in (width * 0.2f).toInt()..(width * 0.8f).toInt() }
+}
+
+/**
+ * The atoms.
+ *
+ * Anton asked for the first number to leave the lower line the way a thing breaks up
+ * and teleports: "crushes to atoms (smallest pixels)" and reappears on the upper line.
+ * So each dot starts on the number, is crushed to a single pixel as it crosses the gap
+ * between the two lines, and comes back to full size as the expression's first operand.
+ *
+ * Thirty dots, one Canvas, no allocation per frame and no work on the key path: the two
+ * lines are laid out and drawn at their final place from the first frame, and this is
+ * painted over them. A finger typing faster than the animation only ever changes the
+ * text underneath it - it never waits for a frame of this.
+ */
+private const val AtomMillis = 420
+
+/** How big a dot is at the ends of its flight, in pixels. */
+private const val AtomSize = 7f
+
+/**
+ * How much of the flight the top-to-bottom wipe takes.
+ *
+ * The number is eaten line by line from the top; by this share of the way through, the
+ * bottom line of it has left. The pixels then spend the rest of the flight landing.
+ */
+private const val AtomWipeShare = 0.55f
+
+/**
+ * Whether the phone is willing to show an animation.
+ *
+ * The system's animator scale is 0 when animations are switched off, in the developer
+ * options or by an accessibility setting. The effect is decoration, so it is the first
+ * thing that should go rather than the last: with animations off, the expression simply
+ * appears, which is what the calculator did before this existed.
+ */
+@Composable
+private fun rememberAnimationsAllowed(): Boolean {
+    val context = LocalContext.current
+    return remember(context) {
+        runCatching {
+            Settings.Global.getFloat(
+                context.contentResolver,
+                Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f
+            ) > 0f
+        }.getOrDefault(true)
+    }
+}
+
+/**
+ * One particle: the pixel it starts as, the pixel it lands as, and its colour.
+ *
+ * The coordinates are inside the box each line was drawn in, so the flight is worked out
+ * once and only shifted into place when it is painted.
+ */
+internal class Particle(
+    val fromX: Float,
+    val fromY: Float,
+    val toX: Float,
+    val toY: Float,
+    val color: Color,
+    val delay: Float
+)
+
+/** A whole flight: the particles and how big each dot is drawn. */
+internal class Flight(val particles: List<Particle>, val dot: Float)
+
+/**
+ * The number's own pixels, and the operand's own pixels, read out of two bitmaps.
+ *
+ * This is the part no particle library does: the same glyphs that are on the screen are
+ * rasterised, sampled on a grid, and each sample becomes a particle with the colour it
+ * had. The dots that leave the lower line are literally the number, and the dots that
+ * arrive are literally the first operand of the expression.
+ *
+ * It runs once per flight, off the key path, on two bitmaps the size of a line of text.
+ */
+internal fun buildFlight(
+    from: String,
+    fromWidthPx: Float,
+    fromHeightPx: Float,
+    fromSizePx: Float,
+    to: String,
+    toWidthPx: Float,
+    toHeightPx: Float,
+    toSizePx: Float,
+    mono: Boolean,
+    ink: Color
+): Flight {
+    val sources = sampleText(from, fromWidthPx, fromHeightPx, fromSizePx, mono, rightAligned = true)
+    val targets = sampleText(to, toWidthPx, toHeightPx, toSizePx, mono, rightAligned = false)
+    val sourcePixels = sources.pixels
+    val targetPixels = targets.pixels
+    if (sourcePixels.isEmpty() || targetPixels.isEmpty()) return Flight(emptyList(), AtomSize)
+    val random = Random(20270101)
+    val particles = sourcePixels.mapIndexed { index, pixel ->
+        // Both lists are read row by row, so pairing by position keeps the top of the
+        // number going to the top of the operand and the bottom to the bottom.
+        val target = targetPixels[(index * targetPixels.size) / sourcePixels.size]
+        Particle(
+            fromX = pixel.x,
+            fromY = pixel.y,
+            toX = target.x,
+            toY = target.y,
+            color = ink,
+            delay = (
+                AtomWipeShare * (pixel.y / fromHeightPx.coerceAtLeast(1f)) +
+                    random.nextFloat() * 0.02f
+                ).coerceIn(0f, 0.85f)
+        )
+    }
+    // Almost the whole grid cell: the blocks have to touch, or the number reads as
+    // dust instead of as a pixelated number.
+    return Flight(particles, dot = (sources.stepFactor * 0.9f).coerceIn(2f, 14f))
+}
+
+/** One opaque pixel of a rendered line, in the bitmap's own coordinates. */
+private class SampledPixel(val x: Float, val y: Float)
+
+/** The samples of one line, and how far apart they were taken. */
+private class Samples(val pixels: List<SampledPixel>, val stepFactor: Float)
+
+/**
+ * Draws [text] into a small bitmap and returns the opaque pixels it found.
+ *
+ * About five hundred samples per line: enough for the shape of a digit to read at phone
+ * size, few enough that the whole flight is five hundred rectangles a frame.
+ */
+private fun sampleText(
+    text: String,
+    widthPx: Float,
+    heightPx: Float,
+    sizePx: Float,
+    mono: Boolean,
+    rightAligned: Boolean
+): Samples {
+    if (text.isEmpty() || widthPx < 1f || heightPx < 1f || sizePx < 1f) return Samples(emptyList(), 1f)
+    val w = widthPx.toInt().coerceIn(1, 2000)
+    val h = heightPx.toInt().coerceIn(1, 400)
+    val step = ceil(sqrt(w.toFloat() * h / 700f)).toInt().coerceAtLeast(3)
+    val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    return try {
+        val canvas = android.graphics.Canvas(bitmap)
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.WHITE
+            textSize = sizePx
+            typeface = if (mono) Typeface.MONOSPACE else Typeface.DEFAULT
+            textAlign = if (rightAligned) android.graphics.Paint.Align.RIGHT else android.graphics.Paint.Align.LEFT
+        }
+        val baseline = h / 2f - (paint.ascent() + paint.descent()) / 2f
+        canvas.drawText(text, if (rightAligned) w.toFloat() else 0f, baseline, paint)
+        // Only the sampled scanlines are needed. Reuse one row for the whole glyph.
+        val row = IntArray(w)
+        val found = ArrayList<SampledPixel>(640)
+        var y = 0
+        while (y < h) {
+            bitmap.getPixels(row, 0, w, 0, y, w, 1)
+            var x = 0
+            while (x < w) {
+                val alpha = (row[x] ushr 24) and 0xFF
+                if (alpha > 120) found += SampledPixel(x.toFloat(), y.toFloat())
+                x += step
+            }
+            y += step
+        }
+        Samples(found, step.toFloat())
+    } catch (error: Throwable) {
+        // A device that will not give us a bitmap is a device without the effect, not a
+        // device without a calculator.
+        Samples(emptyList(), 1f)
+    } finally {
+        bitmap.recycle()
+    }
+}
+
+/**
+ * Paints the flight at [progress], from the lower line's box to the operand's box.
+ *
+ * Each dot is crushed to a single pixel as it crosses the gap and comes back to its own
+ * size as it lands, which is what reads as the number breaking up and reforming.
+ */
+internal fun DrawScope.drawFlight(
+    progress: Float,
+    flight: Flight,
+    from: Rect,
+    to: Rect,
+    /** The theme's accent: what a block is charged with on the way across. */
+    charge: Color,
+    /** The colour of the line it is joining: what it settles into on landing. */
+    settled: Color
+) {
+    if (progress <= 0f || progress >= 1f) return
+    val half = flight.dot / 2f
+    for (particle in flight.particles) {
+        val startX = from.left + particle.fromX
+        val startY = from.top + particle.fromY
+        if (progress < particle.delay) {
+            // The wipe has not reached this block yet: it is still the number, but the
+            // number as a mosaic - squares the size of the sample grid, touching, so the
+            // digit reads as a pixelated digit for a beat before it leaves.
+            drawRect(
+                color = particle.color,
+                topLeft = Offset(startX - half, startY - half),
+                size = Size(flight.dot, flight.dot)
+            )
+            continue
+        }
+        val local = ((progress - particle.delay) / (1f - particle.delay)).coerceIn(0f, 1f)
+        val eased = local * local * (3f - 2f * local)
+        val endX = to.left + particle.toX
+        val endY = to.top + particle.toY
+        val x = startX + (endX - startX) * eased
+        val y = startY + (endY - startY) * eased
+        val crush = Math.pow(abs(1f - 2f * local).toDouble(), 0.5).toFloat()
+        val size = (flight.dot * (0.22f + 0.78f * crush)).coerceAtLeast(1.5f)
+        // The colour runs with the block: the number's own ink leaves, the theme's accent
+        // is what it is charged with in the middle, and it settles into the faint ink of
+        // the line it joins. One accent, not a rainbow: the display is one ink on one
+        // background, and a hue cycle would look like a different app.
+        val colour = if (local < 0.5f) {
+            lerp(particle.color, charge, local * 2f)
+        } else {
+            lerp(charge, settled, (local - 0.5f) * 2f)
+        }
+        drawRect(
+            color = colour.copy(alpha = 0.95f),
+            topLeft = Offset(x - size / 2f, y - size / 2f),
+            size = Size(size, size)
+        )
+    }
 }

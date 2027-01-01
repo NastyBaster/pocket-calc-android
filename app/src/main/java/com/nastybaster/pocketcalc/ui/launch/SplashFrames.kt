@@ -3,8 +3,6 @@ package com.nastybaster.pocketcalc.ui.launch
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import com.nastybaster.pocketcalc.R
 
 /**
@@ -29,39 +27,32 @@ class SplashFrames(private val context: Context) {
     private var loadedIndex = -1
 
     /** The frame at [index], or null if the platform will not decode it. */
-    fun frame(index: Int): ImageBitmap? {
+    fun frame(index: Int): Bitmap? {
         val i = index.coerceIn(0, FRAMES - 1)
-        if (i == loadedIndex) return buffer?.asImageBitmap()
+        if (i == loadedIndex) return buffer
 
         val bitmap = decodeInto(i)
         if (bitmap != null) {
             buffer = bitmap
             loadedIndex = i
         }
-        return bitmap?.asImageBitmap()
+        return bitmap
     }
 
     private fun decodeInto(index: Int): Bitmap? {
-        val reuse = buffer
-        if (reuse != null && !reuse.isRecycled) {
-            val options = BitmapFactory.Options().apply {
-                inBitmap = reuse
-                inMutable = true
-                inPreferredConfig = Bitmap.Config.ARGB_8888
-                inScaled = false
-            }
-            runCatching { BitmapFactory.decodeResource(context.resources, RES_IDS[index], options) }
-                .getOrNull()
-                ?.let { return it }
-        }
-        // First frame, or a platform that would not decode into the buffer.
         val options = BitmapFactory.Options().apply {
+            inMutable = true
             inPreferredConfig = Bitmap.Config.ARGB_8888
             inScaled = false
+            inBitmap = buffer
         }
-        return runCatching {
+        // Some decoders reject reuse. Retry once with a fresh mutable bitmap.
+        return try {
             BitmapFactory.decodeResource(context.resources, RES_IDS[index], options)
-        }.getOrNull()
+        } catch (_: IllegalArgumentException) {
+            options.inBitmap = null
+            BitmapFactory.decodeResource(context.resources, RES_IDS[index], options)
+        }
     }
 
     companion object {
@@ -90,7 +81,7 @@ class SplashFrames(private val context: Context) {
         const val MARK_IN_FRAME = 0.5579f
 
         /** The background the pack rendered the animation on. */
-        val Background = 0xFF111114
+        val Background = 0xFF111114.toInt()
 
         private val RES_IDS = intArrayOf(
             R.raw.splash_00, R.raw.splash_01, R.raw.splash_02, R.raw.splash_03,

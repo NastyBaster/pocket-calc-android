@@ -71,7 +71,9 @@ class CalcEngineTest {
     fun chainedOperatorsShowTheRunningTotal() {
         val state = press("2+3+")
         assertEquals("5", Display.value(state))
-        assertEquals("5 +", Display.expression(state))
+        // The line above keeps the sum that produced the 5. It used to say "5 +", which
+        // is the running total written down as if it were something he had typed.
+        assertEquals("2 + 3 +", Display.expression(state))
         assertEquals(Operator.ADD, Display.armedOperator(state))
     }
 

@@ -68,9 +68,6 @@ class TrampolineActivity : Activity() {
         // recover from being late: a launch sound that plays on a cold start only if its
         // clip is decoded by the time the animation begins.
         SplashSound.preload(this)
-        // The same head start for the key click, which is even less tolerant of a
-        // decoder starting up on first use.
-        KeySound.preload(this)
 
         val intent = Intent(this, MainActivity::class.java)
             .addFlags(

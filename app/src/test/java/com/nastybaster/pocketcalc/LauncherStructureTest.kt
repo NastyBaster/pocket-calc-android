@@ -60,6 +60,13 @@ class LauncherStructureTest {
     }
 
     @Test
+    fun eachInstalledVariantHasASeparateLaunchTaskOutsideRecents() {
+        val trampoline = requireNotNull(activity(TRAMPOLINE))
+        assertEquals("\${applicationId}.trampoline", trampoline.android("taskAffinity"))
+        assertEquals("true", trampoline.android("excludeFromRecents"))
+    }
+
+    @Test
     fun exactlyTheFiveAliasesAreLauncherEntries() {
         val entries = (elements("activity") + elements("activity-alias"))
             .filter { it.isLauncherEntry() }
