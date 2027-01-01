@@ -56,6 +56,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -64,6 +65,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -638,10 +640,17 @@ internal fun DisplayPanel(
     // only what gives the line its width so the atoms have somewhere to start from.
     val ghostText = (state.parts.firstOrNull() as? ExprPart.Number)?.text ?: ""
     val shownLower = if (lower.isEmpty()) ghostText else lower
-    val ghostAlpha = when {
-        lower.isNotEmpty() -> 1f
-        atomMoment == null -> 0f
-        else -> (1f - atomMoment * 1.9f).coerceIn(0f, 1f)
+    val ghostVisible = lower.isEmpty() && ghostText.isNotEmpty()
+    val ghostAlpha = if (ghostVisible && atomMoment != null) 1f else if (lower.isNotEmpty()) 1f else 0f
+    // The wipe: the number is eaten from its top down, at the same speed its pixels
+    // leave. What the wipe has not reached is still the number, drawn at full strength.
+    val wipe = atomMoment?.let { (it / AtomWipeShare).coerceIn(0f, 1f) }
+    val ghostClip = if (wipe != null && ghostVisible) {
+        Modifier.drawWithContent {
+            clipRect(top = wipe * size.height) { this@drawWithContent.drawContent() }
+        }
+    } else {
+        Modifier
     }
     val expressionAlpha = if (atomMoment == null) 1f else (0.2f + 0.8f * atomMoment).coerceIn(0f, 1f)
 
@@ -749,6 +758,7 @@ internal fun DisplayPanel(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = metrics.dp(6f))
+                        .then(ghostClip)
                 )
             }
             val moment = atomMoment
@@ -1499,6 +1509,14 @@ private const val AtomMillis = 420
 private const val AtomSize = 7f
 
 /**
+ * How much of the flight the top-to-bottom wipe takes.
+ *
+ * The number is eaten line by line from the top; by this share of the way through, the
+ * bottom line of it has left. The pixels then spend the rest of the flight landing.
+ */
+private const val AtomWipeShare = 0.55f
+
+/**
  * Whether the phone is willing to show an animation.
  *
  * The system's animator scale is 0 when animations are switched off, in the developer
@@ -1576,7 +1594,10 @@ internal fun buildFlight(
             toX = target.x,
             toY = target.y,
             color = ink,
-            delay = random.nextFloat() * 0.18f
+            delay = (
+                AtomWipeShare * (pixel.y / fromHeightPx.coerceAtLeast(1f)) +
+                    random.nextFloat() * 0.02f
+                ).coerceIn(0f, 0.85f)
         )
     }
     return Flight(particles, dot = (AtomSize * sources.stepFactor).coerceIn(1.5f, 4f))

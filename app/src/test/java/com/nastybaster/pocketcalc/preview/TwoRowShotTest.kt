@@ -15,7 +15,7 @@ import org.junit.Rule
 import org.junit.Test
 
 /**
- * The two lines, in the three states that matter.
+ * The two lines, in the states that matter, and the top-to-bottom wipe in three moments.
  *
  * Record with
  *
@@ -73,7 +73,7 @@ class TwoRowShotTest {
         }
     }
 
-    /** 12, then plus: the expression has just started, nothing typed after it yet. */
+    /** 12, then plus: the expression has just started and the lower line is empty. */
     @Test
     fun expressionJustStarted() = shot("two-rows-1-expression-started", press(CalcState(), "12+"))
 
@@ -82,22 +82,19 @@ class TwoRowShotTest {
     fun fourOperandsMidTyping() =
         shot("two-rows-2-four-operands-typing", press(CalcState(), "12+34+56+7"))
 
-    /** Equals: the whole sum above, the answer below, and neither is an input. */
+    /** Equals: the sum ends, and its result is the first number of the next expression. */
     @Test
     fun afterEquals() = shot("two-rows-3-after-equals", press(CalcState(), "12+34="))
 
-    /**
-     * The atoms at the moment they cross the gap, frozen at 45 per cent.
-     *
-     * The same state as the first picture, with the flight held halfway: the number has
-     * broken up on the lower line and has not yet landed on the upper one.
-     */
+    /** The wipe a fifth of the way down: the top of the 1 has gone, the rest is normal. */
     @Test
-    fun atomsMidFlight() =
-        shot("two-rows-4-atoms-mid-flight", press(CalcState(), "12+"), atomProgress = 0.3f)
+    fun wipeEarly() = shot("two-rows-4-wipe-early", press(CalcState(), "12+"), atomProgress = 0.15f)
 
-    /** The same flight a moment later, with the pixels landing on the upper line. */
+    /** Halfway: the upper half of the number has left, the lower half has not moved yet. */
     @Test
-    fun atomsLanding() =
-        shot("two-rows-5-atoms-landing", press(CalcState(), "12+"), atomProgress = 0.7f)
+    fun wipeMiddle() = shot("two-rows-5-wipe-middle", press(CalcState(), "12+"), atomProgress = 0.3f)
+
+    /** The bottom line leaving, while the first pixels are already landing above. */
+    @Test
+    fun wipeLate() = shot("two-rows-6-wipe-late", press(CalcState(), "12+"), atomProgress = 0.7f)
 }
