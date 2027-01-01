@@ -73,6 +73,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -615,54 +616,34 @@ internal fun DisplayPanel(
     val expressionScroll = rememberScrollState(initial = Int.MAX_VALUE)
     LaunchedEffect(expression) { expressionScroll.scrollTo(expressionScroll.maxValue) }
 
-    // The atoms. The moment the first operator turns the number into an expression, the
-    // number he just typed breaks into dots on the lower line and reassembles as the
-    // first operand of the upper one. It runs once per expression, costs one Canvas and
-    // a fixed list of thirty dots, and never delays the text: both lines are drawn at
-    // their final size and place from the first frame, so typing over it cannot lag.
-    val hasExpression = state.parts.isNotEmpty()
+    // Both a typed number and a previous result fly up when they start a new expression.
+    val waiting = state.awaitingSecondOperand
     val atoms = remember { Animatable(1f) }
-    var wasTyping by remember { mutableStateOf(false) }
-    var burstId by remember { mutableStateOf(0) }
+    var wasWaiting by remember { mutableStateOf(waiting) }
     val animate = rememberAnimationsAllowed()
-    LaunchedEffect(hasExpression) {
-        if (hasExpression && wasTyping && animate && state.error == null) {
-            burstId += 1
-            atoms.snapTo(0f)
-            atoms.animateTo(1f, tween(AtomMillis, easing = LinearEasing))
-        }
-        wasTyping = !hasExpression
+    val startsTransfer = waiting && !wasWaiting && animate
+    LaunchedEffect(waiting) {
+        atoms.snapTo(if (startsTransfer) 0f else 1f)
+        wasWaiting = waiting
+        if (startsTransfer) atoms.animateTo(1f, tween(AtomMillis, easing = LinearEasing))
     }
     val atomMoment = atomProgress ?: when {
-        atoms.isRunning -> atoms.value
-        // The frame the operator is pressed, before the animation has started running.
-        // Without this the expression was drawn whole for one frame and hidden on the
-        // next, which is the flash of letters he saw before the animation began.
-        hasExpression && wasTyping && atoms.value >= 1f -> 0f
+        startsTransfer -> 0f
+        waiting && atoms.value < 1f -> atoms.value
         else -> null
     }
 
-    // The number that has just left the lower line. While the atoms fly, it is still
-    // drawn there at a fading alpha - that is the pixels leaving - and the expression
-    // above comes up as they arrive. Afterwards the line is empty, and the ghost is
-    // only what gives the line its width so the atoms have somewhere to start from.
-    val ghostText = (state.parts.firstOrNull() as? ExprPart.Number)?.text ?: ""
-    val shownLower = if (lower.isEmpty()) ghostText else lower
-    val ghostVisible = lower.isEmpty() && ghostText.isNotEmpty()
-    val ghostAlpha = if (ghostVisible && atomMoment != null) 1f else if (lower.isNotEmpty()) 1f else 0f
-    // The wipe: the number is eaten from its top down, at the same speed its pixels
-    // leave. What the wipe has not reached is still the number, drawn at full strength.
-    val wipe = atomMoment?.let { (it / AtomWipeShare).coerceIn(0f, 1f) }
-    val ghostClip = if (wipe != null && ghostVisible) {
+    val firstOperandText = (state.parts.firstOrNull() as? ExprPart.Number)?.text.orEmpty()
+    // Draw the departing glyph until its pixels leave. The lower row has no total yet.
+    val departureProgress = atomMoment?.takeIf { waiting }
+    val departure = if (departureProgress != null) {
+        val wipe = (departureProgress / AtomWipeShare).coerceIn(0f, 1f)
         Modifier.drawWithContent {
             clipRect(top = wipe * size.height) { this@drawWithContent.drawContent() }
         }
     } else {
         Modifier
     }
-    // The upper line is not faded in as a whole: it is built from its top down, in step
-    // with the blocks arriving, so the two rows read as one transfer rather than a new
-    // line appearing while the old one goes.
     val expressionReveal = atomMoment?.let {
         ((it - AtomWipeShare) / (1f - AtomWipeShare)).coerceIn(0f, 1f)
     }
@@ -693,7 +674,7 @@ internal fun DisplayPanel(
         ) {
             val sizes = fittedPair(
                 secondary = expression,
-                primary = shownLower,
+                primary = lower.ifEmpty { firstOperandText },
                 font = palette.font,
                 primaryWeight = if (isError) FontWeight.Normal else FontWeight.Light,
                 primaryTrackingEm = if (isError) 0f else -0.02f,
@@ -704,7 +685,6 @@ internal fun DisplayPanel(
             )
             val gapPx = with(density) { metrics.dp(6f).roundToPx() }
             // The first operand of the expression: where the pixels have to end up.
-            val firstOperandText = ghostText
             val firstOperandWidthPx = remember(firstOperandText, sizes.secondary, palette.font, measurer) {
                 if (firstOperandText.isEmpty()) {
                     0f
@@ -753,17 +733,12 @@ internal fun DisplayPanel(
                     )
                 }
                 Text(
-                    text = shownLower,
+                    // Keep the row's height even when the operand has moved away.
+                    text = lower.ifEmpty { firstOperandText },
                     color = when {
                         isError -> palette.danger
-                        // A number that has left the line: it is only the shape the atoms
-                        // start from, so it is drawn at the alpha the flight gives it -
-                        // and at zero once the flight is over.
-                        lower.isEmpty() && ghostText.isNotEmpty() -> palette.ink.copy(alpha = ghostAlpha)
-                        // The answer has its own colour. Live, it is that colour held
-                        // back, so it never competes with the number being typed; once
-                        // the sum is finished it is that colour at full strength.
-                        emphasis == Display.Emphasis.PREVIEW -> palette.result.copy(alpha = 0.5f)
+                        lower.isEmpty() && departureProgress == null -> Color.Transparent
+                        emphasis == Display.Emphasis.PREVIEW -> palette.preview
                         emphasis == Display.Emphasis.RESULT -> palette.result
                         else -> palette.ink
                     },
@@ -780,7 +755,8 @@ internal fun DisplayPanel(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = metrics.dp(6f))
-                        .then(ghostClip)
+                        .then(if (lower.isEmpty()) Modifier.clearAndSetSemantics {} else Modifier)
+                        .then(departure)
                 )
             }
             val moment = atomMoment
@@ -803,9 +779,9 @@ internal fun DisplayPanel(
                 // read out of two small bitmaps once, when the flight starts. Nothing is
                 // computed per frame: the flight is a list of dots with a start, an end
                 // and the colour the pixel had.
-                val flight = remember(burstId, ghostText, firstOperandText, sizes) {
+                val flight = remember(firstOperandText, sizes) {
                     buildFlight(
-                        from = ghostText,
+                        from = firstOperandText,
                         fromWidthPx = sizes.primaryWidthPx,
                         fromHeightPx = sizes.primaryHeightPx,
                         fromSizePx = with(density) { sizes.primary.toPx() },
@@ -824,7 +800,7 @@ internal fun DisplayPanel(
                         from = fromRect,
                         to = toRect,
                         charge = palette.accent,
-                        settled = palette.inkFaint
+                        settled = palette.expression
                     )
                 }
             }
@@ -832,7 +808,7 @@ internal fun DisplayPanel(
     }
 }
 
-/** The upper line: the whole expression, faint so it never competes with the number. */
+/** The upper line displays the complete expression. */
 @Composable
 private fun ExpressionLine(
     text: String,
@@ -851,7 +827,7 @@ private fun ExpressionLine(
     }
     Text(
         text = text,
-        color = palette.inkFaint,
+        color = palette.expression,
         fontFamily = palette.font,
         fontSize = size,
         // Explicit, not inherited: Material's body style carries a little letter
@@ -1157,7 +1133,7 @@ internal fun OperatorKey(
             symbol,
             OperatorGlyph,
             FontWeight.Normal,
-            if (isArmed) palette.accentInk else palette.accent
+            if (isArmed) palette.armedOperatorInk else palette.accent
         )
     }
 }
@@ -1250,7 +1226,7 @@ internal fun Key(
     val shape = RoundedCornerShape(metrics.corner)
 
     val background: Brush = when {
-        style == KeyStyle.Op && armed -> SolidColor(palette.accent)
+        style == KeyStyle.Op && armed -> SolidColor(palette.armedOperatorFill)
         style == KeyStyle.Op -> Brush.verticalGradient(listOf(palette.opKeyHigh, palette.opKey))
         style == KeyStyle.Equals -> Brush.verticalGradient(listOf(palette.eqTop, palette.accent))
         style == KeyStyle.Util -> Brush.verticalGradient(listOf(palette.utilHigh, palette.util))
@@ -1614,8 +1590,8 @@ internal fun buildFlight(
     mono: Boolean,
     ink: Color
 ): Flight {
-    val sources = sampleText(from, fromWidthPx, fromHeightPx, fromSizePx, mono, rightAligned = true, ink = ink)
-    val targets = sampleText(to, toWidthPx, toHeightPx, toSizePx, mono, rightAligned = false, ink = ink)
+    val sources = sampleText(from, fromWidthPx, fromHeightPx, fromSizePx, mono, rightAligned = true)
+    val targets = sampleText(to, toWidthPx, toHeightPx, toSizePx, mono, rightAligned = false)
     val sourcePixels = sources.pixels
     val targetPixels = targets.pixels
     if (sourcePixels.isEmpty() || targetPixels.isEmpty()) return Flight(emptyList(), AtomSize)
@@ -1659,8 +1635,7 @@ private fun sampleText(
     heightPx: Float,
     sizePx: Float,
     mono: Boolean,
-    rightAligned: Boolean,
-    ink: Color
+    rightAligned: Boolean
 ): Samples {
     if (text.isEmpty() || widthPx < 1f || heightPx < 1f || sizePx < 1f) return Samples(emptyList(), 1f)
     val w = widthPx.toInt().coerceIn(1, 2000)
@@ -1677,14 +1652,15 @@ private fun sampleText(
         }
         val baseline = h / 2f - (paint.ascent() + paint.descent()) / 2f
         canvas.drawText(text, if (rightAligned) w.toFloat() else 0f, baseline, paint)
-        val pixels = IntArray(w * h)
-        bitmap.getPixels(pixels, 0, w, 0, 0, w, h)
+        // Only the sampled scanlines are needed. Reuse one row for the whole glyph.
+        val row = IntArray(w)
         val found = ArrayList<SampledPixel>(640)
         var y = 0
         while (y < h) {
+            bitmap.getPixels(row, 0, w, 0, y, w, 1)
             var x = 0
             while (x < w) {
-                val alpha = (pixels[y * w + x] ushr 24) and 0xFF
+                val alpha = (row[x] ushr 24) and 0xFF
                 if (alpha > 120) found += SampledPixel(x.toFloat(), y.toFloat())
                 x += step
             }

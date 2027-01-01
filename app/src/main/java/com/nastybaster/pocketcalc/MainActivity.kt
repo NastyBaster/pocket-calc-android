@@ -8,19 +8,13 @@ import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
+import android.widget.FrameLayout
+import androidx.compose.ui.platform.ComposeView
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
 import androidx.core.content.ContextCompat
@@ -36,7 +30,7 @@ import com.nastybaster.pocketcalc.ui.PocketCalcTheme
 import com.nastybaster.pocketcalc.ui.SoundStore
 import com.nastybaster.pocketcalc.ui.ThemeStore
 import com.nastybaster.pocketcalc.ui.launch.LaunchSplash
-import com.nastybaster.pocketcalc.ui.launch.LaunchSplashOverlay
+import com.nastybaster.pocketcalc.ui.launch.LaunchSplashView
 
 /**
  * The only screen in the app.
@@ -96,10 +90,6 @@ class MainActivity : ComponentActivity() {
         theme.value = themeStore.load()
         soundStore = SoundStore(this)
         soundMode.value = soundStore.load()
-        // Decoded here as well as in the trampoline: the keys are the one thing in
-        // the app that must never wait for a decoder on first use.
-        KeySound.preload(this)
-
         // Decided and applied before the first frame is drawn, so a launch in full
         // screen never shows the status bar sliding away.
         fullScreenStore = FullScreenStore(this)
@@ -119,7 +109,30 @@ class MainActivity : ComponentActivity() {
         val playSplash = LaunchSplash.shouldPlay(savedInstanceState != null) &&
             LaunchSplash.animationsAllowed(this)
 
-        setContent {
+        if (!playSplash) {
+            setContentView(createCalculator())
+            return
+        }
+
+        SplashSound.preload(this)
+        val root = FrameLayout(this)
+        val splash = LaunchSplashView(
+            this, soundMode.value,
+            onPrepareCalculator = {
+                val calculator = createCalculator()
+                root.addView(calculator, 0)
+                calculator.requestApplyInsets()
+            },
+            onFinished = { root.removeView(it) }
+        )
+        root.addView(splash)
+        setContentView(root)
+    }
+
+    private fun createCalculator(): ComposeView {
+        KeySound.preload(this)
+        val calculator = ComposeView(this)
+        calculator.setContent {
             val current = theme.value
             val view = LocalView.current
 
@@ -151,59 +164,44 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            // The launch animation is drawn over the calculator, in the same
-            // frame, rather than in front of it: the screen underneath is laid
-            // out and drawn while the animation plays, so the animation costs
-            // its own length and nothing more.
-            var splashDone by remember { mutableStateOf(!playSplash) }
-
             // One switch for all of the app's sound for now. Anything that draws a
             // key reads the flag from here, so a new key never has to be handed it.
             CompositionLocalProvider(LocalSoundMode provides soundMode.value) {
                 PocketCalcTheme(current) {
-                    Box(Modifier.fillMaxSize()) {
-                        CalcScreen(
-                            state = state.value,
-                            theme = current,
-                            onAction = { action -> state.value = state.value.reduce(action) },
-                            onOpenMenu = { menuOpen.value = true },
-                            soundMode = soundMode.value,
-                            menuOpen = menuOpen.value,
-                            fullScreen = fullScreen.value,
-                            onPickTheme = { picked ->
-                                theme.value = picked
-                                themeStore.save(picked)
-                                // The switcher entry follows the theme straight away;
-                                // it is a drawing of the app, not a component of the
-                                // package.
-                                applyTaskDescription(picked)
-                                // The home screen icon is not touched here. The saved
-                                // theme is the record of what it should become, and it
-                                // is written on the way out.
-                            },
-                            onPickSound = { picked ->
-                                soundMode.value = picked
-                                soundStore.save(picked)
-                            },
-                            onToggleFullScreen = {
-                                val next = !fullScreen.value
-                                fullScreen.value = next
-                                fullScreenStore.save(next)
-                            },
-                            onCloseMenu = { menuOpen.value = false }
-                        )
-
-                        if (!splashDone) {
-                            LaunchSplashOverlay(
-                                onFinished = { splashDone = true },
-                                mode = soundMode.value
-                            )
-                        }
-
-                    }
+                    CalcScreen(
+                        state = state.value,
+                        theme = current,
+                        onAction = { action -> state.value = state.value.reduce(action) },
+                        onOpenMenu = { menuOpen.value = true },
+                        soundMode = soundMode.value,
+                        menuOpen = menuOpen.value,
+                        fullScreen = fullScreen.value,
+                        onPickTheme = { picked ->
+                            theme.value = picked
+                            themeStore.save(picked)
+                            // The switcher entry follows the theme straight away;
+                            // it is a drawing of the app, not a component of the
+                            // package.
+                            applyTaskDescription(picked)
+                            // The home screen icon is not touched here. The saved
+                            // theme is the record of what it should become, and it
+                            // is written on the way out.
+                        },
+                        onPickSound = { picked ->
+                            soundMode.value = picked
+                            soundStore.save(picked)
+                        },
+                        onToggleFullScreen = {
+                            val next = !fullScreen.value
+                            fullScreen.value = next
+                            fullScreenStore.save(next)
+                        },
+                        onCloseMenu = { menuOpen.value = false }
+                    )
                 }
             }
         }
+        return calculator
     }
 
     /**

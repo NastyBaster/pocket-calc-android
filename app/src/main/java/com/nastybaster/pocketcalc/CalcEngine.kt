@@ -94,7 +94,9 @@ data class CalcState(
      * The number being typed is not in here. It joins the line when the operator after
      * it is pressed, which is also the moment the line itself appears.
      */
-    val parts: List<ExprPart> = emptyList()
+    val parts: List<ExprPart> = emptyList(),
+    /** The first operand has moved up and the second has yet to be entered. */
+    val awaitingSecondOperand: Boolean = false
 )
 
 /** How many digits a single number may have. */
@@ -139,7 +141,7 @@ private fun CalcState.digit(d: Char): CalcState {
         "-0" -> "-$d"
         else -> entry + d
     }
-    return s.copy(entry = next, computed = false)
+    return s.copy(entry = next, computed = false, awaitingSecondOperand = false)
 }
 
 private fun CalcState.decimal(): CalcState {
@@ -149,7 +151,7 @@ private fun CalcState.decimal(): CalcState {
 
     val entry = s.entry ?: "0"
     if (entry.contains(".")) return s
-    return s.copy(entry = "$entry.", computed = false)
+    return s.copy(entry = "$entry.", computed = false, awaitingSecondOperand = false)
 }
 
 // ---------------------------------------------------------------- operators
@@ -182,7 +184,8 @@ private fun CalcState.chooseOperator(op: Operator): CalcState {
         entry = null,
         settled = false,
         op = op,
-        parts = expressionAfterOperator(op)
+        parts = expressionAfterOperator(op),
+        awaitingSecondOperand = this.op == null || awaitingSecondOperand
     )
 }
 
@@ -234,7 +237,8 @@ private fun CalcState.equals(): CalcState {
             op = null,
             settled = true,
             // The dangling operator is not part of a finished sum, so it goes.
-            parts = parts.dropLastWhile { it is ExprPart.Symbol }
+            parts = parts.dropLastWhile { it is ExprPart.Symbol },
+            awaitingSecondOperand = false
         )
     }
 
@@ -312,7 +316,8 @@ private fun CalcState.percent(): CalcState {
             entry = numberToEntry(result),
             settled = false,
             fresh = true,
-            computed = true
+            computed = true,
+            awaitingSecondOperand = false
         )
     } else {
         copy(current = result, entry = null, settled = true, fresh = false)
@@ -479,7 +484,6 @@ object Display {
             items += op.symbol
         }
         state.entry?.let { items += operandText(it, state.computed) }
-        if (state.settled) items += "="
         return items.joinToString(" ")
     }
 
@@ -501,19 +505,15 @@ object Display {
     }
 
     /**
-     * What the lower line says.
-     *
-     * Two things share that line: the number being typed, which is the only thing on the
-     * screen when an expression has not started, and the live answer once an expression
-     * is being built. An operator empties it: the number he just finished has moved up to
-     * the expression, and the same number must never be in both rows at once.
+     * The current entry before an expression, then the running total from the
+     * second operand onward. After equals, show the final answer.
      */
     fun lower(state: CalcState): String {
         if (state.error != null) return value(state)
         if (state.parts.isEmpty() && state.op == null) return value(state)
         // A finished sum keeps its answer under the expression until an operator or AC.
         if (state.settled) return value(state)
-        if (state.entry == null) return ""
+        if (state.awaitingSecondOperand) return ""
         return preview(state)
     }
 
@@ -533,7 +533,6 @@ object Display {
         state.error != null -> Emphasis.TYPED
         state.settled -> Emphasis.RESULT
         state.parts.isEmpty() && state.op == null -> Emphasis.TYPED
-        state.entry == null -> Emphasis.TYPED
         else -> Emphasis.PREVIEW
     }
 

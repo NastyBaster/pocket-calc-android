@@ -33,10 +33,10 @@ class LauncherIconTest {
     }
 
     @Test
-    fun aliasIsInTheAppPackage() {
+    fun aliasUsesTheActivityNamespaceEvenWhenTheInstalledIdHasASuffix() {
         assertEquals(
             "com.nastybaster.pocketcalc.MainActivityOcean",
-            LauncherIcon.className("com.nastybaster.pocketcalc", CalcTheme.OCEAN)
+            LauncherIcon.className(CalcTheme.OCEAN)
         )
     }
 

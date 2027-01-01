@@ -78,7 +78,7 @@ class TwoRowShotTest {
         }
     }
 
-    /** 12, then plus: the expression has just started and the lower line is empty. */
+    /** 12, then plus: the first operand is settled above the empty lower row. */
     @Test
     fun expressionJustStarted() = shot("two-rows-1-expression-started", press(CalcState(), "12+"))
 
@@ -91,7 +91,7 @@ class TwoRowShotTest {
     @Test
     fun afterEquals() = shot("two-rows-3-after-equals", press(CalcState(), "12+34="))
 
-    /** Frame zero: the number is whole and normal, and the upper line holds nothing. */
+    /** Frame zero: the departing number is whole before the upper line is revealed. */
     @Test
     fun flightStart() = shot("two-rows-3b-flight-start", press(CalcState(), "12+"), atomProgress = 0f)
 
@@ -100,7 +100,7 @@ class TwoRowShotTest {
     fun flightFirstFrame() =
         shot("two-rows-3c-flight-first-frame", press(CalcState(), "12+"), atomProgress = 0.02f)
 
-    /** The first beat: the top of the number has turned into blocks, the rest is solid. */
+    /** The first blocks depart from the top of the number. */
     @Test
     fun wipeEarly() = shot("two-rows-4-wipe-early", press(CalcState(), "12+"), atomProgress = 0.08f)
 
@@ -108,7 +108,7 @@ class TwoRowShotTest {
     @Test
     fun wipeBlocks() = shot("two-rows-5-wipe-blocks", press(CalcState(), "12+"), atomProgress = 0.18f)
 
-    /** Halfway: the blocks are leaving, and the last solid rows are about to go. */
+    /** Halfway: more blocks are leaving the number. */
     @Test
     fun wipeMiddle() = shot("two-rows-6-wipe-middle", press(CalcState(), "12+"), atomProgress = 0.32f)
 
@@ -144,4 +144,12 @@ class TwoRowShotTest {
 
     @Test
     fun answerInPaper() = shot("two-rows-15-answer-paper", press(CalcState(), "12+34="), theme = CalcTheme.PAPER)
+
+    @Test
+    fun liveAnswerInEveryTheme() {
+        val state = press(CalcState(), "12+34")
+        for (theme in CalcTheme.entries) {
+            shot("two-rows-preview-${theme.name.lowercase()}", state, theme = theme)
+        }
+    }
 }

@@ -29,24 +29,30 @@ fun CalcState.save(): Array<String?> = arrayOf(
             is ExprPart.Number -> "n" + FIELD_SEPARATOR + part.text + FIELD_SEPARATOR + part.value
             is ExprPart.Symbol -> "o" + FIELD_SEPARATOR + part.operator.symbol
         }
-    }
+    },
+    awaitingSecondOperand.toString()
 )
 
 /** The state [save] wrote, or null when there is none or it is not one of ours. */
 fun restoreCalc(saved: Array<String?>?): CalcState? {
-    if (saved == null || saved.size != 11) return null
+    if (saved == null || saved.size !in 11..12) return null
+    val op = operatorFor(saved[2])
+    val settled = saved[5].toBoolean()
+    val parts = partsFrom(saved[10])
     return CalcState(
         entry = saved[0],
         acc = saved[1]?.toDoubleOrNull(),
-        op = operatorFor(saved[2]),
+        op = op,
         lastOp = operatorFor(saved[3]),
         lastOperand = saved[4]?.toDoubleOrNull(),
-        settled = saved[5].toBoolean(),
+        settled = settled,
         fresh = saved[6].toBoolean(),
         error = saved[7],
         current = saved[8]?.toDoubleOrNull() ?: return null,
         computed = saved[9].toBoolean(),
-        parts = partsFrom(saved[10])
+        parts = parts,
+        awaitingSecondOperand = saved.getOrNull(11)?.toBoolean()
+            ?: (op != null && !settled && saved[0] == null && parts.size == 2)
     )
 }
 

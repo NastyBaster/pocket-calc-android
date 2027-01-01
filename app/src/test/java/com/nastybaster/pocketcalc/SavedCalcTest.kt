@@ -23,6 +23,13 @@ class SavedCalcTest {
     }
 
     @Test
+    fun `restoring the first operator keeps the lower row empty`() {
+        val waiting = CalcState().reduce(CalcAction.Digit('5')).reduce(CalcAction.Op(Operator.ADD))
+        assertEquals(waiting, restoreCalc(waiting.save()))
+        assertEquals(waiting, restoreCalc(waiting.save().copyOf(11)))
+    }
+
+    @Test
     fun `nothing saved, or something unreadable, is ignored`() {
         assertNull(restoreCalc(null))
         assertNull(restoreCalc(arrayOf("1", "2")))

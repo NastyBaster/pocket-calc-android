@@ -24,11 +24,8 @@ import java.util.concurrent.TimeUnit
  * is allowed to keep seeing the old value forever, so the sound could stay silent
  * even when the load had long finished.
  *
- * So: a [CountDownLatch] carries the signal between the threads, the flag is
- * volatile as well, and [awaitLoaded] lets the caller wait for the clip instead of
- * guessing. The caller waits off the main thread with a timeout, and starts the
- * animation whether or not the sound is ready, so a slow or broken decode can
- * never hold the app on its splash.
+ * The splash checks readiness without blocking. Only the sound diagnostic waits
+ * on the latch for a definite answer.
  *
  * ## The other decisions
  *
@@ -82,14 +79,9 @@ object SplashSound {
         Log.i(TAG, "preload started, soundId=$soundId")
     }
 
-    /**
-     * Wait for the clip to be ready, off the main thread.
-     *
-     * Returns true if it loaded within [timeoutMs]. The caller uses this to start
-     * the animation and the sound on the same tick, and to start the animation
-     * alone if the sound is never going to arrive.
-     */
-    fun awaitLoaded(timeoutMs: Long): Boolean {
+    fun isReady(): Boolean = loaded
+
+    private fun awaitLoaded(timeoutMs: Long): Boolean {
         if (loaded) return true
         val ready = try {
             latch.await(timeoutMs, TimeUnit.MILLISECONDS)
