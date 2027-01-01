@@ -94,6 +94,7 @@ import kotlin.random.Random
 import com.nastybaster.pocketcalc.CalcAction
 import com.nastybaster.pocketcalc.CalcState
 import com.nastybaster.pocketcalc.Display
+import com.nastybaster.pocketcalc.ExprPart
 import com.nastybaster.pocketcalc.Operator
 
 /**
@@ -624,6 +625,19 @@ internal fun DisplayPanel(
     }
     val atomMoment = atomProgress ?: if (atoms.isRunning) atoms.value else null
 
+    // The number that has just left the lower line. While the atoms fly, it is still
+    // drawn there at a fading alpha - that is the pixels leaving - and the expression
+    // above comes up as they arrive. Afterwards the line is empty, and the ghost is
+    // only what gives the line its width so the atoms have somewhere to start from.
+    val ghostText = (state.parts.firstOrNull() as? ExprPart.Number)?.text ?: ""
+    val shownLower = if (lower.isEmpty()) ghostText else lower
+    val ghostAlpha = when {
+        lower.isNotEmpty() -> 1f
+        atomMoment == null -> 0f
+        else -> (1f - atomMoment * 1.9f).coerceIn(0f, 1f)
+    }
+    val expressionAlpha = if (atomMoment == null) 1f else (0.2f + 0.8f * atomMoment).coerceIn(0f, 1f)
+
     Column(
         modifier = modifier
             .clip(shape)
@@ -650,7 +664,7 @@ internal fun DisplayPanel(
         ) {
             val sizes = fittedPair(
                 secondary = expression,
-                primary = lower,
+                primary = shownLower,
                 font = palette.font,
                 primaryWeight = if (isError) FontWeight.Normal else FontWeight.Light,
                 primaryTrackingEm = if (isError) 0f else -0.02f,
@@ -675,25 +689,25 @@ internal fun DisplayPanel(
                             .horizontalScroll(expressionScroll),
                         horizontalArrangement = Arrangement.End
                     ) {
-                        ExpressionLine(expression, sizes.secondary, palette)
+                        ExpressionLine(expression, sizes.secondary, palette, alpha = expressionAlpha)
                     }
                 } else {
                     ExpressionLine(
                         text = expression.ifEmpty { " " },
                         size = sizes.secondary,
                         palette = palette,
+                        alpha = expressionAlpha,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
                 Text(
-                    text = lower,
+                    text = shownLower,
                     color = when {
                         isError -> palette.danger
+                        // While the atoms are in the air this is the number they are
+                        // leaving: it fades out over the first half of the flight.
+                        atomMoment != null -> palette.ink.copy(alpha = ghostAlpha)
                         emphasis == Display.Emphasis.PREVIEW -> palette.inkDim
-                        // The answer to a finished expression: clearly readable, and
-                        // clearly not something being typed. It used to be full strength,
-                        // which made it look like the first number of the next sum.
-                        emphasis == Display.Emphasis.SETTLED -> palette.ink.copy(alpha = 0.82f)
                         else -> palette.ink
                     },
                     fontFamily = palette.font,
@@ -744,11 +758,13 @@ private fun ExpressionLine(
     text: String,
     size: TextUnit,
     palette: CalcPalette,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** 1 normally; less while the line is being built out of the atoms. */
+    alpha: Float = 1f
 ) {
     Text(
         text = text,
-        color = palette.inkFaint,
+        color = palette.inkFaint.copy(alpha = palette.inkFaint.alpha * alpha),
         fontFamily = palette.font,
         fontSize = size,
         // Explicit, not inherited: Material's body style carries a little letter
@@ -1436,10 +1452,10 @@ private fun notchIsCentred(view: android.view.View): Boolean {
  * painted over them. A finger typing faster than the animation only ever changes the
  * text underneath it - it never waits for a frame of this.
  */
-private const val AtomMillis = 260
+private const val AtomMillis = 420
 
 /** How big a dot is at the ends of its flight, in pixels. */
-private const val AtomSize = 5f
+private const val AtomSize = 7f
 
 /**
  * One dot: where it sits on the number (0 to 1 across the line), when it sets off, and
@@ -1453,7 +1469,7 @@ private class Atom(val x: Float, val y: Float, val delay: Float, val scatter: Fl
 private val Atoms: List<Atom> = buildList {
     val random = Random(20270101)
     val columns = 8
-    val rows = 4
+    val rows = 7
     for (row in 0 until rows) {
         for (column in 0 until columns) {
             add(
@@ -1488,7 +1504,8 @@ internal fun DrawScope.drawAtoms(progress: Float, from: Rect, to: Rect, color: C
         val endY = to.top + to.height * atom.y
         val x = startX + (endX - startX) * eased
         val y = startY + (endY - startY) * eased
-        val size = (AtomSize * abs(1f - 2f * local)).coerceAtLeast(1f)
+        val size = (AtomSize * Math.pow(abs(1f - 2f * local).toDouble(), 0.45).toFloat())
+            .coerceAtLeast(1f)
         drawRect(
             color = color.copy(alpha = 0.85f * (1f - 0.2f * local)),
             topLeft = Offset(x - size / 2f, y - size / 2f),

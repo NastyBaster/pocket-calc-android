@@ -8,13 +8,12 @@ import org.junit.Test
  *
  * Anton's father found the old behaviour: type 12, press +, and the line above said
  * "12 +" while the next number went to the big line. Three or four numbers in, the ones
- * already typed were nowhere on the screen even though the calculator still had them,
- * and after "=" the result sat on the big line looking exactly like a number waiting to
- * be typed.
+ * already typed were nowhere on the screen even though the calculator still had them.
  *
- * What is checked here: every operand and operator stays on the line, the lower line is
- * the answer that "=" will give while the expression is still being typed, and the two
- * keys that can follow "=" do different, visible things.
+ * Anton then corrected two things, and both are checked here: the number being typed
+ * lives on the lower line only and leaves it for the upper one when an operator is
+ * pressed (never in both rows at once), and "=" ends the expression and puts its result
+ * back on the lower line as the first number of the next one.
  */
 class ExpressionLineTest {
 
@@ -55,10 +54,11 @@ class ExpressionLineTest {
     }
 
     @Test
-    fun `the first operator starts the line`() {
+    fun `the first operator starts the line and empties the lower one`() {
         val state = press("12+")
         assertEquals("12 +", Display.expression(state))
-        assertEquals("12", Display.lower(state))
+        // The 12 is on the upper line now. It is not on the lower line as well.
+        assertEquals("", Display.lower(state))
     }
 
     @Test
@@ -73,8 +73,8 @@ class ExpressionLineTest {
 
     @Test
     fun `the lower line is the answer so far, dimmed`() {
-        val state = press("12+34+")
-        assertEquals("46", Display.lower(state))
+        val state = press("12+34+5")
+        assertEquals("51", Display.lower(state))
         assertEquals(Display.Emphasis.PREVIEW, Display.emphasis(state))
     }
 
@@ -83,6 +83,13 @@ class ExpressionLineTest {
         assertEquals("15", Display.lower(press("12+3")))
         assertEquals("46", Display.lower(press("12+34")))
         assertEquals("51", Display.lower(press("12+34+5")))
+    }
+
+    @Test
+    fun `an operator empties the lower line again`() {
+        assertEquals("51", Display.lower(press("12+34+5")))
+        assertEquals("", Display.lower(press("12+34+5+")))
+        assertEquals("12 + 34 + 5 +", Display.expression(press("12+34+5+")))
     }
 
     @Test
@@ -101,11 +108,21 @@ class ExpressionLineTest {
     // ---------------------------------------------------------------- after equals
 
     @Test
-    fun `equals keeps the whole expression and puts the answer below it`() {
+    fun `equals ends the expression and leaves its result as the next first number`() {
         val state = press("12+34=")
-        assertEquals("12 + 34 =", Display.expression(state))
+        // The line above goes: the sum is over. What is left is its result, written where
+        // a number is typed, ready to be the first number of the next expression.
+        assertEquals("", Display.expression(state))
         assertEquals("46", Display.lower(state))
-        assertEquals(Display.Emphasis.SETTLED, Display.emphasis(state))
+        assertEquals(Display.Emphasis.TYPED, Display.emphasis(state))
+    }
+
+    @Test
+    fun `the result continues into the next expression when an operator follows`() {
+        val state = press("12+34=+")
+        assertEquals("46 +", Display.expression(state))
+        assertEquals("", Display.lower(state))
+        assertEquals("51", Display.lower(press("12+34=+5")))
     }
 
     @Test
@@ -117,26 +134,15 @@ class ExpressionLineTest {
     }
 
     @Test
-    fun `an operator after equals carries on the visible expression`() {
-        val state = press("12+34=+")
-        // The sum he can see is the sum being continued: nothing is carried over in
-        // secret, and the running total on the lower line is visibly the total above it.
-        assertEquals("12 + 34 +", Display.expression(state))
-        assertEquals("46", Display.lower(state))
-        assertEquals(Display.Emphasis.PREVIEW, Display.emphasis(state))
-    }
-
-    @Test
-    fun `equals twice repeats the sum it shows`() {
-        val once = press("7*8=")
-        assertEquals("7 \u00d7 8 =", Display.expression(once))
+    fun `equals twice repeats the operation on the number on the line`() {
+        assertEquals("56", Display.value(press("7*8=")))
         val twice = press("7*8==")
-        assertEquals("56 \u00d7 8 =", Display.expression(twice))
         assertEquals("448", Display.value(twice))
+        assertEquals("", Display.expression(twice))
     }
 
     @Test
-    fun `backspace after equals clears the finished expression with it`() {
+    fun `backspace after equals clears the finished result`() {
         val state = press("12+34=<")
         assertEquals("", Display.expression(state))
         assertEquals("0", Display.lower(state))
@@ -156,7 +162,6 @@ class ExpressionLineTest {
         val state = press("200+10%")
         assertEquals("200 + 20", Display.expression(state))
         assertEquals("220", Display.lower(state))
-        assertEquals("200 + 20 =", Display.expression(press("200+10%=")))
     }
 
     // ---------------------------------------------------------------- errors

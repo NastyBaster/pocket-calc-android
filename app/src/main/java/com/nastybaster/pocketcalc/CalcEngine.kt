@@ -220,15 +220,15 @@ private fun CalcState.expressionAfterOperator(op: Operator): List<ExprPart> {
 private fun CalcState.equals(): CalcState {
     if (error != null) return this
 
-    // Operator pressed but no second number typed: just settle on the total. The
-    // dangling operator is not part of a finished sum, so it leaves the line.
+    // Operator pressed but no second number typed: the expression ends on the total,
+    // and that total becomes the first number of the next one.
     if (op != null && acc != null && entry == null) {
         return copy(
             current = acc,
             acc = null,
             op = null,
             settled = true,
-            parts = parts.dropLastWhile { it is ExprPart.Symbol }
+            parts = emptyList()
         )
     }
 
@@ -236,7 +236,6 @@ private fun CalcState.equals(): CalcState {
         val value = currentValue()
         val outcome = commit(acc, value, op)
         val result = outcome.value ?: return failed(op, outcome.tooSmall)
-        val typed = entry
         return copy(
             lastOp = op,
             lastOperand = value,
@@ -245,16 +244,13 @@ private fun CalcState.equals(): CalcState {
             op = null,
             entry = null,
             settled = true,
-            parts = if (typed != null) {
-                parts + ExprPart.Number(Display.operandText(typed, computed), value)
-            } else {
-                parts
-            }
+            // The sum is finished, so the upper line goes: the result takes its place as
+            // the first number of the next expression, written where a number is typed.
+            parts = emptyList()
         )
     }
 
-    // Pressing "=" again repeats the last operation. The line then shows the sum that
-    // was just repeated, not the one before it, so what is written is what was done.
+    // Pressing "=" again repeats the last operation on the number now on the line.
     val last = lastOp
     if (last != null) {
         val base = if (entry != null) currentValue() else current
@@ -265,15 +261,11 @@ private fun CalcState.equals(): CalcState {
             current = again,
             entry = null,
             settled = true,
-            parts = listOf(
-                ExprPart.Number(Display.number(base), base),
-                ExprPart.Symbol(last),
-                ExprPart.Number(Display.number(operand), operand)
-            )
+            parts = emptyList()
         )
     }
 
-    return copy(current = currentValue(), entry = null, settled = true)
+    return copy(current = currentValue(), entry = null, settled = true, parts = emptyList())
 }
 
 /**
@@ -496,35 +488,32 @@ object Display {
     /**
      * What the lower line says.
      *
-     * Three things share that line, and which one it is decides how bright it is: the
-     * number being typed (the only thing on the screen, so it is drawn at full
-     * strength), the live answer while an expression is being built (dimmer, because it
-     * is not what he is doing), and the answer after "=" (readable, but still not the
-     * bright white of an input, because it is no longer something he is typing).
+     * Two things share that line: the number being typed, which is the only thing on the
+     * screen when an expression has not started, and the live answer once an expression
+     * is being built. An operator empties it: the number he just finished has moved up to
+     * the expression, and the same number must never be in both rows at once.
      */
     fun lower(state: CalcState): String {
-        if (state.error != null || state.settled) return value(state)
-        if (state.op == null && state.parts.isEmpty()) return value(state)
+        if (state.error != null) return value(state)
+        if (state.parts.isEmpty() && state.op == null) return value(state)
+        if (state.entry == null) return ""
         return preview(state)
     }
 
     /** How bright [lower] is drawn. */
     enum class Emphasis {
-        /** The number he is typing: full strength. */
+        /** The number he is typing, or the result of the last sum: full strength. */
         TYPED,
 
         /** The answer so far, changing as he types: dim. */
-        PREVIEW,
-
-        /** The answer to a finished expression: readable, but not an input. */
-        SETTLED
+        PREVIEW
     }
 
     fun emphasis(state: CalcState): Emphasis = when {
         state.error != null -> Emphasis.TYPED
-        state.settled -> Emphasis.SETTLED
-        state.op != null || state.parts.isNotEmpty() -> Emphasis.PREVIEW
-        else -> Emphasis.TYPED
+        state.parts.isEmpty() && state.op == null -> Emphasis.TYPED
+        state.entry == null -> Emphasis.TYPED
+        else -> Emphasis.PREVIEW
     }
 
     /**

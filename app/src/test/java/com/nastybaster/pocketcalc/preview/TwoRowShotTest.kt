@@ -94,5 +94,5 @@ class TwoRowShotTest {
      */
     @Test
     fun atomsMidFlight() =
-        shot("two-rows-4-atoms-mid-flight", press(CalcState(), "12+"), atomProgress = 0.45f)
+        shot("two-rows-4-atoms-mid-flight", press(CalcState(), "12+"), atomProgress = 0.3f)
 }
