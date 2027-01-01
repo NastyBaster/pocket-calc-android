@@ -1600,7 +1600,9 @@ internal fun buildFlight(
                 ).coerceIn(0f, 0.85f)
         )
     }
-    return Flight(particles, dot = (AtomSize * sources.stepFactor).coerceIn(1.5f, 4f))
+    // Almost the whole grid cell: the blocks have to touch, or the number reads as
+    // dust instead of as a pixelated number.
+    return Flight(particles, dot = (sources.stepFactor * 0.9f).coerceIn(2f, 14f))
 }
 
 /** One opaque pixel of a rendered line, in the bitmap's own coordinates. */
@@ -1627,7 +1629,7 @@ private fun sampleText(
     if (text.isEmpty() || widthPx < 1f || heightPx < 1f || sizePx < 1f) return Samples(emptyList(), 1f)
     val w = widthPx.toInt().coerceIn(1, 2000)
     val h = heightPx.toInt().coerceIn(1, 400)
-    val step = ceil(sqrt(w.toFloat() * h / 500f)).toInt().coerceAtLeast(2)
+    val step = ceil(sqrt(w.toFloat() * h / 700f)).toInt().coerceAtLeast(3)
     val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
     return try {
         val canvas = android.graphics.Canvas(bitmap)
@@ -1652,7 +1654,7 @@ private fun sampleText(
             }
             y += step
         }
-        Samples(found, step.toFloat() * 0.55f)
+        Samples(found, step.toFloat())
     } catch (error: Throwable) {
         // A device that will not give us a bitmap is a device without the effect, not a
         // device without a calculator.
@@ -1670,19 +1672,31 @@ private fun sampleText(
  */
 internal fun DrawScope.drawFlight(progress: Float, flight: Flight, from: Rect, to: Rect) {
     if (progress <= 0f || progress >= 1f) return
+    val half = flight.dot / 2f
     for (particle in flight.particles) {
-        val local = ((progress - particle.delay) / (1f - particle.delay)).coerceIn(0f, 1f)
-        val eased = local * local * (3f - 2f * local)
         val startX = from.left + particle.fromX
         val startY = from.top + particle.fromY
+        if (progress < particle.delay) {
+            // The wipe has not reached this block yet: it is still the number, but the
+            // number as a mosaic - squares the size of the sample grid, touching, so the
+            // digit reads as a pixelated digit for a beat before it leaves.
+            drawRect(
+                color = particle.color,
+                topLeft = Offset(startX - half, startY - half),
+                size = Size(flight.dot, flight.dot)
+            )
+            continue
+        }
+        val local = ((progress - particle.delay) / (1f - particle.delay)).coerceIn(0f, 1f)
+        val eased = local * local * (3f - 2f * local)
         val endX = to.left + particle.toX
         val endY = to.top + particle.toY
         val x = startX + (endX - startX) * eased
         val y = startY + (endY - startY) * eased
         val crush = Math.pow(abs(1f - 2f * local).toDouble(), 0.5).toFloat()
-        val size = (flight.dot * (0.3f + 0.7f * crush)).coerceAtLeast(1f)
+        val size = (flight.dot * (0.22f + 0.78f * crush)).coerceAtLeast(1.5f)
         drawRect(
-            color = particle.color.copy(alpha = 0.92f),
+            color = particle.color.copy(alpha = 0.95f),
             topLeft = Offset(x - size / 2f, y - size / 2f),
             size = Size(size, size)
         )

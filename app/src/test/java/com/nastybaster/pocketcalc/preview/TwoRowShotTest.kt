@@ -86,15 +86,27 @@ class TwoRowShotTest {
     @Test
     fun afterEquals() = shot("two-rows-3-after-equals", press(CalcState(), "12+34="))
 
-    /** The wipe a fifth of the way down: the top of the 1 has gone, the rest is normal. */
+    /** The first beat: the top of the number has turned into blocks, the rest is solid. */
     @Test
-    fun wipeEarly() = shot("two-rows-4-wipe-early", press(CalcState(), "12+"), atomProgress = 0.15f)
+    fun wipeEarly() = shot("two-rows-4-wipe-early", press(CalcState(), "12+"), atomProgress = 0.08f)
 
-    /** Halfway: the upper half of the number has left, the lower half has not moved yet. */
+    /** A third of the way down: a band of blocks, the lower part of the digit untouched. */
     @Test
-    fun wipeMiddle() = shot("two-rows-5-wipe-middle", press(CalcState(), "12+"), atomProgress = 0.3f)
+    fun wipeBlocks() = shot("two-rows-5-wipe-blocks", press(CalcState(), "12+"), atomProgress = 0.18f)
 
-    /** The bottom line leaving, while the first pixels are already landing above. */
+    /** Halfway: the blocks are leaving, and the last solid rows are about to go. */
     @Test
-    fun wipeLate() = shot("two-rows-6-wipe-late", press(CalcState(), "12+"), atomProgress = 0.7f)
+    fun wipeMiddle() = shot("two-rows-6-wipe-middle", press(CalcState(), "12+"), atomProgress = 0.32f)
+
+    /** The last rows leaving while the first blocks are already in the air. */
+    @Test
+    fun wipeLate() = shot("two-rows-7-wipe-late", press(CalcState(), "12+"), atomProgress = 0.5f)
+
+    /** Above the lower line: the blocks are on their way to the operand. */
+    @Test
+    fun flight() = shot("two-rows-8-flight", press(CalcState(), "12+"), atomProgress = 0.72f)
+
+    /** Landing: the blocks arrive on the first operand of the expression. */
+    @Test
+    fun landing() = shot("two-rows-9-landing", press(CalcState(), "12+"), atomProgress = 0.9f)
 }
