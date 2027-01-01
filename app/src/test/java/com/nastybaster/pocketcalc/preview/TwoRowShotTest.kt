@@ -86,6 +86,15 @@ class TwoRowShotTest {
     @Test
     fun afterEquals() = shot("two-rows-3-after-equals", press(CalcState(), "12+34="))
 
+    /** Frame zero: the number is whole and normal, and the upper line holds nothing. */
+    @Test
+    fun flightStart() = shot("two-rows-3b-flight-start", press(CalcState(), "12+"), atomProgress = 0f)
+
+    /** Three frames later: still nothing above, the wipe has barely begun. */
+    @Test
+    fun flightFirstFrame() =
+        shot("two-rows-3c-flight-first-frame", press(CalcState(), "12+"), atomProgress = 0.02f)
+
     /** The first beat: the top of the number has turned into blocks, the rest is solid. */
     @Test
     fun wipeEarly() = shot("two-rows-4-wipe-early", press(CalcState(), "12+"), atomProgress = 0.08f)

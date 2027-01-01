@@ -633,7 +633,14 @@ internal fun DisplayPanel(
         }
         wasTyping = !hasExpression
     }
-    val atomMoment = atomProgress ?: if (atoms.isRunning) atoms.value else null
+    val atomMoment = atomProgress ?: when {
+        atoms.isRunning -> atoms.value
+        // The frame the operator is pressed, before the animation has started running.
+        // Without this the expression was drawn whole for one frame and hidden on the
+        // next, which is the flash of letters he saw before the animation began.
+        hasExpression && wasTyping && atoms.value >= 1f -> 0f
+        else -> null
+    }
 
     // The number that has just left the lower line. While the atoms fly, it is still
     // drawn there at a fading alpha - that is the pixels leaving - and the expression
