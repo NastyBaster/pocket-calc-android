@@ -100,6 +100,7 @@ import kotlin.math.ceil
 import kotlin.math.sqrt
 import kotlin.random.Random
 import com.nastybaster.pocketcalc.CalcAction
+import com.nastybaster.pocketcalc.keypadAction
 import com.nastybaster.pocketcalc.CalcState
 import com.nastybaster.pocketcalc.Display
 import com.nastybaster.pocketcalc.ExprPart
@@ -1090,7 +1091,7 @@ internal fun DigitKey(
     metrics: Metrics,
     onAction: (CalcAction) -> Unit
 ) {
-    Key(KeyStyle.Digit, metrics, modifier, description = digit.toString(), onClick = { onAction(CalcAction.Digit(digit)) }) {
+    Key(KeyStyle.Digit, metrics, modifier, description = digit.toString(), onClick = { onAction(keypadAction(digit)) }) {
         KeyText(digit.toString(), DigitGlyph, FontWeight.Normal, LocalCalcPalette.current.keyInk)
     }
 }

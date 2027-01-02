@@ -111,4 +111,36 @@ class CalcEngineTest {
 
     @Test
     fun aDigitAfterEqualsStartsANewNumber() = assertEquals("9", screen("2+3=9"))
+
+    /** Changing your mind about the operator keeps the first number, and "=" agrees with the preview. */
+    @Test
+    fun replacingTheOperatorKeepsTheFirstNumber() {
+        val expected = mapOf(
+            "5+-3" to "2",
+            "8+*2" to "16",
+            "8/*2" to "16",
+            "7-+1" to "8",
+            "5--3" to "2",
+            "8+<-3" to "5",
+            "5+-*/2" to "2.5",
+            "2+3+-4" to "1",
+            "2+3=+-4" to "1"
+        )
+        for ((keys, answer) in expected) {
+            assertEquals("$keys preview", answer, Display.preview(press(keys)))
+            assertEquals("$keys=", answer, screen("$keys="))
+        }
+    }
+
+    /** Presses the on-screen number pad the way the key itself does, so the point is covered too. */
+    private fun pad(keys: String): CalcState =
+        keys.fold(CalcState()) { state, key -> state.reduce(keypadAction(key)) }
+
+    @Test
+    fun theNumberPadIgnoresASecondPoint() {
+        assertEquals("1.23", Display.value(pad("1.2.3")))
+        assertEquals("1.2", Display.value(pad("1.2.")))
+        assertEquals("0.5", Display.value(pad(".5")))
+        assertEquals("2.2", Display.value(press("+1=", pad("1.2."))))
+    }
 }

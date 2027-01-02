@@ -36,6 +36,10 @@ sealed interface CalcAction {
     data object Clear : CalcAction
 }
 
+/** The action for a key of the number pad: the point is not a digit, and only one is allowed. */
+fun keypadAction(key: Char): CalcAction =
+    if (key == '.') CalcAction.Decimal else CalcAction.Digit(key)
+
 /**
  * One piece of the expression written on the upper line.
  *
@@ -174,6 +178,9 @@ private fun CalcState.chooseOperator(op: Operator): CalcState {
         val next = outcome.value ?: return failed(this.op, outcome.tooSmall)
         acc = next
         runningTotal = next
+    } else if (this.op != null && acc != null) {
+        // Another operator before the second number: only the operator changes. The first
+        // number is already in acc; current still holds whatever was there before it.
     } else {
         acc = if (settled) current else value
     }
